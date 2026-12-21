@@ -71,7 +71,7 @@
     "resend": "^4.0.0",
     "sanitize-html": "^2.18.2",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^2.5.4",
+    "tailwind-merge": "^3.7.3",
     "zod": "^3.23.8",
     "zustand": "^5.1.0"
   },
