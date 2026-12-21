@@ -1,0 +1,35 @@
+# Dependabot — dependency update automation.
+# Tuned for a low-noise cadence: monthly grouped updates so a non-technical
+# owner reviews a small, batched PR set instead of a weekly PR flood.
+# Security updates are unaffected by the schedule and always get through.
+version: 2
+
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Prisma 5 -> 6 is a tracked migration project (AI_CONTEXT open item);
+      # do not let a routine Dependabot PR do it implicitly.
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"

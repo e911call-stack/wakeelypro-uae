@@ -1,0 +1,599 @@
+// UAE legal corpus — verified articles for RAG retrieval.
+// Each entry is one chunk that the analyzer can cite.
+//
+// Sourcing policy (UAE fork):
+//   - Federal entries are 1–3 sentence Arabic excerpts summarising the
+//     official English translation published on the UAE Legislation Portal
+//     (uaelegislation.gov.ae) — article numbers and substance were checked
+//     against those PDFs on 2026-12-21. The Arabic official text prevails
+//     in case of any conflict; always verify at `sourceUrl`.
+//   - Dubai / Abu Dhabi local entries and the personal-status entries are
+//     marked `metadata.verified: false` — they describe the competent
+//     authority / registration system accurately at a general level but
+//     MUST be re-verified against the emirate's official text before being
+//     quoted as verbatim law. The ingest pipeline preserves the flag.
+//   - lawType is a coarse domain tag used for filtering and grouping.
+//   - jurisdictionCode: "AE" federal, "AE-DU" Dubai, "AE-AZ" Abu Dhabi.
+//
+// This is the seed list used by both `npm run db:seed` and the
+// `scripts/ingest-laws.ts` re-ingestion script. Keep IDs stable.
+//
+// Self-hosted law tool layer (v2):
+//   - `lawNameEn`, `status`, `effectiveFrom`, `sourceUrl`, etc. are OPTIONAL
+//     on each entry; the ingest step materialises them via `withCorpusDefaults()`
+//     using the maps below. This keeps the seed file diff-friendly.
+//   - When a provision is amended / repealed / superseded, set `status`
+//     explicitly AND fill `amendedBy` / `supersededBy` / `effectiveTo` so
+//     `validateCitation` and `checkCurrency` can warn users.
+//   - All retrieval stays local — no external MCP dependency.
+
+export type LawType =
+  | "rental"
+  | "labor"
+  | "traffic"
+  | "consumer"
+  | "family"
+  | "civil"
+  | "constitutional"
+  | "social"
+  | "commercial";
+
+export type LegalCorpusStatus =
+  | "in_force"
+  | "amended"
+  | "repealed"
+  | "superseded";
+
+export interface CorpusArticle {
+  id: string;
+  lawName: string;
+  lawType: LawType;
+  articleNumber: string | null;
+  title: string;
+  content: string;
+  /** AE = federal UAE, AE-DU = Dubai, AE-AZ = Abu Dhabi. Defaults to AE. */
+  jurisdictionCode?: string;
+  metadata?: { source?: string; verified?: boolean; url?: string; [key: string]: string | boolean | number | undefined };
+  // ---- v2 fields (optional; materialised by withCorpusDefaults if absent) ----
+  lawNameEn?: string;
+  /** Official law number in canonical "number/year" form, e.g. "33/2021". */
+  lawNumber?: string;
+  status?: LegalCorpusStatus;
+  effectiveFrom?: string;   // ISO date
+  effectiveTo?: string;     // ISO date — set when a provision is repealed / superseded
+  amendedBy?: string;       // free-text reference
+  supersededBy?: string;    // free-text reference to the replacing provision
+  sourceUrl?: string;
+  lastCheckedAt?: string;   // ISO date — when a human last verified this row
+}
+
+/**
+ * Arabic → English law-name map. Used by `withCorpusDefaults()` so the seed
+ * file does not need to repeat the English name on every article.
+ */
+export const LAW_NAME_TRANSLATIONS: Record<string, string> = {
+  "قانون تنظيم علاقات العمل الاتحادي": "Federal Labour Relations Law (Federal Decree-Law 33/2021)",
+  "قانون المعاملات المدنية الاتحادي": "Federal Civil Transactions Law (Federal Decree-Law 25/2025)",
+  "قانون الشركات التجارية الاتحادي": "Federal Commercial Companies Law (Federal Decree-Law 32/2021)",
+  "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي": "Federal Evidence Law in Civil and Commercial Transactions (35/2022)",
+  "قانون الإجراءات المدنية الاتحادي": "Federal Civil Procedure Code (42/2022)",
+  "قانون حماية المستهلك الاتحادي": "Federal Consumer Protection Law (15/2020)",
+  "قانون تنظيم السير والمرور الاتحادي": "Federal Traffic Regulation Law (Federal Decree-Law 14/2024)",
+  "قانون الأحوال الشخصية الاتحادي": "Federal Personal Status Law (Federal Decree-Law 41/2024)",
+  "قانون الأحوال الشخصية المدنية الاتحادي": "Federal Civil Personal Status Law (Federal Decree-Law 41/2022)",
+  "قانون حماية البيانات الشخصية الاتحادي": "Federal Personal Data Protection Law (45/2021)",
+  "قانون إيجار العقارات في إمارة دبي": "Dubai Tenancy Relations Law (Law 26/2007, as amended)",
+  "تسجيل عقود الإيجار في دبي (إيجاري)": "Ejari — Dubai tenancy contract registration",
+  "توثيق عقود الإيجار في أبوظبي": "Tawtheeq — Abu Dhabi tenancy contract attestation",
+  "قانون الزواج المدني في أبوظبي": "Abu Dhabi Civil Marriage Law (Law 14/2021)",
+};
+
+/**
+ * Arabic law name → official law number ("number/year").
+ * Materialised onto every article by withCorpusDefaults().
+ * Verified against the UAE Legislation Portal (current in-force laws,
+ * checked 2026-12-21). Deliberately ABSENT (= lawNumber null) where the
+ * chunk is a registration-system description rather than a numbered law.
+ */
+export const LAW_NUMBERS: Record<string, string> = {
+  "قانون تنظيم علاقات العمل الاتحادي": "33/2021",
+  "قانون المعاملات المدنية الاتحادي": "25/2025",
+  "قانون الشركات التجارية الاتحادي": "32/2021",
+  "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي": "35/2022",
+  "قانون الإجراءات المدنية الاتحادي": "42/2022",
+  "قانون حماية المستهلك الاتحادي": "15/2020",
+  "قانون تنظيم السير والمرور الاتحادي": "14/2024",
+  "قانون الأحوال الشخصية الاتحادي": "41/2024",
+  "قانون الأحوال الشخصية المدنية الاتحادي": "41/2022",
+  "قانون حماية البيانات الشخصية الاتحادي": "45/2021",
+  "قانون إيجار العقارات في إمارة دبي": "26/2007",
+  "قانون الزواج المدني في أبوظبي": "14/2021",
+};
+
+/** Arabic law name → jurisdiction code. Federal laws default to "AE". */
+export const LAW_JURISDICTIONS: Record<string, string> = {
+  "قانون إيجار العقارات في إمارة دبي": "AE-DU",
+  "تسجيل عقود الإيجار في دبي (إيجاري)": "AE-DU",
+  "توثيق عقود الإيجار في أبوظبي": "AE-AZ",
+  "قانون الزواج المدني في أبوظبي": "AE-AZ",
+};
+
+/**
+ * Effective dates for the headline laws (UAE Legislation Portal metadata,
+ * verified 2026-12-21). Used only as a default when an article does not
+ * set its own `effectiveFrom`.
+ */
+export const LAW_EFFECTIVE_DATES: Record<string, string> = {
+  "قانون تنظيم علاقات العمل الاتحادي": "2022-02-02",
+  "قانون المعاملات المدنية الاتحادي": "2026-06-01",
+  "قانون الشركات التجارية الاتحادي": "2022-01-02",
+  "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي": "2023-01-02",
+  "قانون الإجراءات المدنية الاتحادي": "2023-01-02",
+  "قانون حماية المستهلك الاتحادي": "2020-12-15",
+  "قانون تنظيم السير والمرور الاتحادي": "2025-03-29",
+};
+
+/**
+ * Official source URLs (UAE Legislation Portal legislation pages).
+ * The Arabic official text prevails over any excerpt stored here.
+ */
+export const LAW_SOURCE_URLS: Record<string, string> = {
+  "قانون تنظيم علاقات العمل الاتحادي": "https://uaelegislation.gov.ae/en/legislations/1541",
+  "قانون المعاملات المدنية الاتحادي": "https://uaelegislation.gov.ae/en/legislations/4011",
+  "قانون الشركات التجارية الاتحادي": "https://uaelegislation.gov.ae/en/legislations/1542",
+  "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي": "https://uaelegislation.gov.ae/en/legislations/1612",
+  "قانون الإجراءات المدنية الاتحادي": "https://uaelegislation.gov.ae/en/legislations/1602",
+  "قانون حماية المستهلك الاتحادي": "https://uaelegislation.gov.ae/en/legislations/1455",
+  "قانون تنظيم السير والمرور الاتحادي": "https://uaelegislation.gov.ae/en/legislations/2598",
+  "قانون إيجار العقارات في إمارة دبي": "https://dubai.gov.ae",
+  "تسجيل عقود الإيجار في دبي (إيجاري)": "https://dubai.gov.ae",
+  "توثيق عقود الإيجار في أبوظبي": "https://www.abudhabi.gov.ae",
+  "قانون الزواج المدني في أبوظبي": "https://www.abudhabi.gov.ae",
+};
+
+/**
+ * Materialise the v2 fields on every article. Called by the seed / ingest
+ * scripts before upserting. Keeps the seed file terse.
+ *
+ * Defaults applied:
+ *   - jurisdictionCode: from LAW_JURISDICTIONS (default "AE")
+ *   - lawNameEn:   from LAW_NAME_TRANSLATIONS
+ *   - lawNumber:   from LAW_NUMBERS
+ *   - status:      "in_force" if not set
+ *   - effectiveFrom: from LAW_EFFECTIVE_DATES
+ *   - sourceUrl:   from LAW_SOURCE_URLS (may be undefined)
+ *   - lastCheckedAt: today (UTC, ISO date)
+ */
+export function withCorpusDefaults<T extends CorpusArticle>(a: T): T & {
+  jurisdictionCode: string;
+  lawNameEn: string | undefined;
+  lawNumber: string | undefined;
+  status: LegalCorpusStatus;
+  effectiveFrom: string | undefined;
+  sourceUrl: string | undefined;
+  lastCheckedAt: string;
+} {
+  return {
+    ...a,
+    jurisdictionCode: a.jurisdictionCode ?? LAW_JURISDICTIONS[a.lawName] ?? "AE",
+    lawNameEn: a.lawNameEn ?? LAW_NAME_TRANSLATIONS[a.lawName],
+    lawNumber: a.lawNumber ?? LAW_NUMBERS[a.lawName],
+    status: a.status ?? "in_force",
+    effectiveFrom: a.effectiveFrom ?? LAW_EFFECTIVE_DATES[a.lawName],
+    sourceUrl: a.sourceUrl ?? LAW_SOURCE_URLS[a.lawName],
+    lastCheckedAt: a.lastCheckedAt ?? new Date().toISOString(),
+  };
+}
+
+/** Short human-readable label used in seed/ingest logs. */
+export function describeArticle(a: CorpusArticle): string {
+  return `${a.id} (${a.lawNumber ?? a.lawName} ${a.articleNumber ?? ""})`.trim();
+}
+
+export const CORPUS: CorpusArticle[] = [
+  // =========================================================
+  // LABOR — قانون تنظيم علاقات العمل الاتحادي (مرسوم بقانون 33/2021)
+  // Portal: legislations/1541 — effective 2022-02-02 (as amended)
+  // =========================================================
+  {
+    id: "labor-art9-probation",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 9",
+    title: "فترة الاختبار",
+    content: "يجوز لصاحب العمل تعيين العامل تحت الاختبار لمدة لا تتجاوز ستة أشهر من تاريخ مباشرة العمل، وله إنهاء خدمته خلالها بعد إخطار العامل كتابياً قبل موعد الإنهاء بما لا يقل عن 14 يوماً. لا يجوز تعيين العامل تحت الاختبار أكثر من مرة لدى صاحب عمل واحد.",
+  },
+  {
+    id: "labor-art16-obligations",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 16",
+    title: "التزامات العامل",
+    content: "يلتزم العامل بأداء العمل شخصياً وفق العقد وتوجيهات صاحب العمل، وحسن السلوق والأمانة والنزاهة المهنية، والحفاظ على وسائل الإنتاج وأدوات العمل، والمحافظة على أسرار العمل.",
+  },
+  {
+    id: "labor-art29-annual-leave",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 29",
+    title: "الإجازة السنوية",
+    content: "يستحق العامل إجازة سنوية مدفوعة الأجر لا تقل عن 30 يوماً عن كل سنة من سنوات خدمته الممتدة. ومن تجاوزت خدمته ستة أشهر ولم تبلغ سنة كاملة يستحق يومين عن كل شهر، وما تبقّى من آخر سنة عند انتهاء الخدمة قبل استنفاد الرصيد.",
+  },
+  {
+    id: "labor-art30-maternity",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 30",
+    title: "إجازة الوضع",
+    content: "تستحق العاملة إجازة وضع لمدة 60 يوماً: أول 45 يوماً بأجر كامل، والـ15 يوماً التالية بنصف أجر. وإذا عانت بعدها من مرض بسبب الحمل أو الولادة يمنعها من العودة، جاز تغيّبها دون أجر لمدة لا تتجاوز 45 يوماً متصلة أو متقطعة بموجب شهادة طبية.",
+  },
+  {
+    id: "labor-art31-sick-leave",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 31",
+    title: "الإجازة المرضية",
+    content: "على العامل المريض إخطار صاحب العمل أو ممثله بمرضه خلال ثلاثة أيام عمل كحد أقصى وتقديم تقرير طبي من السلطة الطبية المختصة. لا يستحق العامل إجازة مرضية مدفوعة خلال فترة الاختبار، وبعدها يستحق إجازة مرضية لا تتجاوز 90 يوماً متصلة أو متقطعة خلال السنة الواحدة وفق الشروط النظامية.",
+  },
+  {
+    id: "labor-art47-unlawful-termination",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 47",
+    title: "الفصل التعسفي",
+    content: "يُعد إنهاء خدمة العامل تعسفياً إذا كان بسبب تقديمه شكوى جدية إلى الوزارة أو رفع دعوى ضد صاحب العمل ثبت صحتها. وعند ثبوت التعسف يلتزم صاحب العمل بدفع تعويض عادل للعامل تقدّره المحكمة المختصة.",
+  },
+  {
+    id: "labor-art51-gratuity",
+    lawName: "قانون تنظيم علاقات العمل الاتحادي",
+    lawType: "labor",
+    articleNumber: "المادة 51",
+    title: "مكافأة نهاية الخدمة للعامل بدوام كامل",
+    content: "يستحق العامل الأجنبي بدوام كامل أكمل سنة أو أكثر من الخدمة المستمرة مكافأة نهاية خدمة تُحسب على أساس الأجر الأساسي: أجر 21 يوماً عن كل سنة من السنوات الخمس الأولى، وأجر 30 يوماً عن كل سنة زائدة على ذلك.",
+  },
+
+  // =========================================================
+  // CIVIL — قانون المعاملات المدنية الاتحادي (مرسوم بقانون 25/2025)
+  // Portal: legislations/4011 — gazette 809 (2025-10-14), effective 2026-06-01
+  // =========================================================
+  {
+    id: "civil-art121-negotiations",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 121",
+    title: "المفاوضات وواجب الإفصاح",
+    content: "يجب أن تتم مفاوضات ما قبل التعاقد وسلوكها وإنهاؤها وفق مقتضيات حسن النية، مع التزام بالإفصاح عن المعلومات الجوهرية التي يعلمها أحد الطرفين ويجهلها الآخر ويترتب عليها قرار التعاقد.",
+  },
+  {
+    id: "civil-art125-offer-acceptance",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 125",
+    title: "الإيجاب والقبول",
+    content: "الإيجاب والقبول تعبير عن الإرادة لإبرام العقد؛ ما صدر أولاً يُعد إيجاباً وما صدر لاحقاً قبولاً، وينعقد العقد بتوافق الإيجاب والقبول مع مراعاة أي شروط خاصة يقررها القانون. وإذا اقترن القبول بما يُضيف أو يقيّد أو يعدّل الإيجاب عُدّ إيجاباً جديداً وفق الحكم النظامي.",
+  },
+  {
+    id: "civil-good-faith-interpretation",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: null,
+    title: "تفسير العقد وحسن النية",
+    content: "يُفسَّر العقد بما يحقق العدالة وحسن النية بين المتعاقدين، وتُفسَّر الالتزامات بحسب الظروف المحيطة بوقت إبرام العقد، ويُحمل الغموض والإبهام على الطرف الذي يتحمل عبء الالتزام أو الطرف الأضعف في العقد.",
+  },
+  {
+    id: "civil-art260-property-damage",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 260",
+    title: "إتلاف مال الغير",
+    content: "من أتلف مال غيره أو أضرّ به — ولو كان فاقد التمييز — التزم بتعويض مثله إن كان مثلياً وقيمته إن كان قيمياً، مع مراعاة أحكام التعويض العامة. وإذا كان التلف جزئياً التزم بنقص القيمة، وللمالك عند جسامة النقص خيار قبول التعويض أو ترك المال المتلف وأخذ قيمته.",
+  },
+  {
+    id: "civil-art266-principal-liability",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 266",
+    title: "مسؤولية المتبوع عن أفعال التابع",
+    content: "يسأل المتبوع عن الضرر الناتج عن فعل تابعِه الضار متى وقع أثناء أداء الوظيفة أو بسببها، وتتحقق علاقة التبعية متى كان للمتبوع سلطة فعلية في الرقابة والتوجيه ولو لم يكن حراً في اختيار تابعِه. وللمسؤول عن فعل الغير حق الرجوع على من أحدث الضرر بقدر مسؤوليته (المادة 267).",
+  },
+  {
+    id: "civil-art685-lease-definition",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "rental",
+    articleNumber: "المادة 685",
+    title: "تعريف عقد الإيجار",
+    content: "الإيجار عقد يلتزم به المؤجر أن يمكن المستأجر من الانتفاع بشيء معين لمدة معينة مقابل أجرة معلومة.",
+  },
+  {
+    id: "civil-art687-lease-lessor-right",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "rental",
+    articleNumber: "المادة 687",
+    title: "حق المؤجر في التصرف فيما يؤجّره",
+    content: "يشترط لنفاذ عقد الإيجار أن يكون المؤجر أو من يمثّله مختصاً بالتصرف في الشيء المؤجَّر، وإلا كان الإيجار قابلاً للإبطال وفق الأحكام النظامية.",
+  },
+  {
+    id: "civil-art867-agency-form",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 867",
+    title: "شكل الوكالة",
+    content: "تخضع الوكالة للشكل الذي يتطلبه التصرف القانوني موضوع الوكالة، ما لم يُتفق على غير ذلك.",
+  },
+  {
+    id: "civil-art868-agency-validity",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 868",
+    title: "شروط صحة الوكالة",
+    content: "يشترط لصحة الوكالة: أن يكون الموكل مختصاً بالتصرف في موضوع الوكالة استقلالاً، وأن يكون الوكيل أهلاً للقيام بالتصرف الموكَّل فيه، وأن يكون موضوع الوكالة معلوماً وقابلاً للإنابة.",
+  },
+  {
+    id: "civil-art870-special-agency",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 870",
+    title: "الوكالة الخاصة",
+    content: "كل تصرف ليس من أعمال الإدارة والحفظ يستلزم وكالة خاصة تُحدد نوع التصرف والتصرفات التي تستلزمها، ولا سيما في الهبة والبيع والصلح والرهن ونحوها.",
+  },
+  {
+    id: "civil-25-2025-transition",
+    lawName: "قانون المعاملات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: null,
+    title: "النفاذ والانتقال من القانون السابق",
+    content: "صدر قانون المعاملات المدنية الجديد بالمرسوم بقانون اتحادي رقم 25 لسنة 2025، ونُشر في الجريدة الرسمية رقم 809 بتاريخ 14 أكتوبر 2025، ويعمل به اعتباراً من 1 يونيو 2026، ليحل محل أحكام القانون الاتحادي السابق في المعاملات المدنية. عند الاستشهاد بأحكام إيجار أو وكالة أو مسؤولية سابقة على هذا التاريخ يجب التحقق من الحكم الانتقالي للنص الأصلي.",
+  },
+
+  // =========================================================
+  // COMPANIES — قانون الشركات التجارية الاتحادي (مرسوم بقانون 32/2021)
+  // Portal: legislations/1542 — effective 2022-01-02
+  // =========================================================
+  {
+    id: "companies-art9-forms",
+    lawName: "قانون الشركات التجارية الاتحادي",
+    lawType: "commercial",
+    articleNumber: "المادة 9",
+    title: "أشكال الشركات",
+    content: "تتخذ الشركة أحد الأشكال الآتية: شركة التضامن، وشركة التوصية البسيطة، والشركة ذات المسؤولية المحدودة، وشركة المساهمة العامة، وشركة المساهمة الخاصة. وكل شركة لا تتخذ أحد هذه الأشكال تُعد باطلة، ويسأل المتعاقدون باسمها شخصياً وبالتضامن عن التزاماتها.",
+  },
+  {
+    id: "companies-art9-nationality",
+    lawName: "قانون الشركات التجارية الاتحادي",
+    lawType: "commercial",
+    articleNumber: "المادة 9/3",
+    title: "جنسية الشركة",
+    content: "كل شركة تُؤسس في الدولة — بما في ذلك شركات المناطق الحرة والمناطق المالية الحرة — تتمتع بجنسية الدولة.",
+  },
+  {
+    id: "companies-art14-moa",
+    lawName: "قانون الشركات التجارية الاتحادي",
+    lawType: "commercial",
+    articleNumber: "المادة 14",
+    title: "مذكرة التفاهم (عقد التأسيس)",
+    content: "تُحرَّر مذكرة تفاهم الشركة وأي تعديل عليها باللغة العربية وتُعتمد من السلطة المختصة وإلا كانت باطلة؛ وإذا حُررت بلغة أجنبية إلى جانب العربية كانت العربية هي السائدة والمعمول بها.",
+  },
+  {
+    id: "companies-art18-capital",
+    lawName: "قانون الشركات التجارية الاتحادي",
+    lawType: "commercial",
+    articleNumber: "المادة 18",
+    title: "المساهمة في رأس المال",
+    content: "إذا كانت حصة الشريك حق ملكية أو حقاً عينياً آخر يُنقل إلى الشركة، سأل عنها وفق أحكام عقد البيع من حيث نقل الملكية وضمان الحصة من الهلاك أو الاستحقاق أو العيب الظاهر، ما لم يُتفق على غير ذلك.",
+  },
+  {
+    id: "companies-art27-auditor",
+    lawName: "قانون الشركات التجارية الاتحادي",
+    lawType: "commercial",
+    articleNumber: "المادة 27",
+    title: "مدقق الحسابات والقوائم المالية",
+    content: "يكون لشركات المساهمة والشركات ذات المسؤولية المحدودة مدقق حسابات واحد أو أكثر لمراجعة حساباتها سنوياً، وتعد الشركة قوائم مالية سنوية (ميزانية وربح وخسارة) وفق المعايير المحاسبية الدولية بما يعطي صورة واضحة ودقيقة عن أرباحها وخسائرها.",
+  },
+
+  // =========================================================
+  // EVIDENCE — قانون الإثبات في المعاملات المدنية والتجارية (35/2022)
+  // Portal: legislations/1612 — effective 2023-01-02
+  // =========================================================
+  {
+    id: "evidence-art1-burden",
+    lawName: "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 1",
+    title: "عبء الإثبات",
+    content: "المدعي حق إثبات دعواه، والمدعى عليه حق نفيها؛ والوقائع التي يتعين إثباتها هي التي يترتب عليها الحكم في النزاع وفق الأدلة المقبولة نظاماً.",
+  },
+  {
+    id: "evidence-art53-electronic",
+    lawName: "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 53",
+    title: "الدليل الإلكتروني — مفهومه",
+    content: "الدليل الإلكتروني — مع مراعاة التشريعات الأخرى السارية — أي دليل مستمد من بيانات أو معلومات تُنشأ أو تُخزّن أو تُستخرج أو تُنسخ أو تُرسل أو تُبلَّغ أو تُتلقّى بوسائل تقنية المعلومات على أي وسيط، ويمكن استرجاعها بشكل مفهوم.",
+  },
+  {
+    id: "evidence-art54-types",
+    lawName: "قانون الإثبات في المعاملات المدنية والتجارية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 54",
+    title: "صور الدليل الإلكتروني",
+    content: "يشمل الدليل الإلكتروني: السجل الإلكتروني، والمحرر الإلكتروني، والتوقيع الإلكتروني، والختم الإلكتروني، وسائر مخرجات تقنية المعلومات المحددة نظاماً.",
+  },
+
+  // =========================================================
+  // CIVIL PROCEDURE — قانون الإجراءات المدنية الاتحادي (42/2022)
+  // Portal: legislations/1602 — effective 2023-01-02
+  // =========================================================
+  {
+    id: "procedure-art7-service-hours",
+    lawName: "قانون الإجراءات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 7",
+    title: "أوقات التبليغ والتنفيذ",
+    content: "يُجرى التبليغ أو أي إجراء تنفيذي بواسطة المحضر أو مأمور التنفيذ بين الساعة السابعة صباحاً والتاسعة مساءً، ولا يتم في أيام العطلات الرسمية إلا في حالة الاستعجال وبإذن القاضي المشرف أو رئيس المحكمة المختصة أو قاضي الأمور المستعجلة. ويجوز التبليغ بوسائل الاتصال الحديثة وفق الضوابط النظامية.",
+  },
+  {
+    id: "procedure-service-statewide",
+    lawName: "قانون الإجراءات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: null,
+    title: "التبليغ في جميع أنحاء الدولة",
+    content: "يجوز إجراء التبليغ في جميع أنحاء الدولة دون التقيد بقواعد الاختصاص المكاني، ويُعد مأمور التبليغ المعتمد في هذا الشأن بمثابة محضر فيما يخص إجراءات التبليغ في نطاق اختصاصه.",
+  },
+  {
+    id: "procedure-art13-nullity",
+    lawName: "قانون الإجراءات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 13",
+    title: "بطلان الإجراءات",
+    content: "يكون الإجراء باطلاً إذا نُص على بطلانه صراحة في القانون، أو إذا شاب الإجراء عيب جوهري لم تتحقق معه غايته. ولا يُقضى بالبطلان رغم النص عليه إذا تحققت غاية الإجراء في جميع الأحوال.",
+  },
+  {
+    id: "procedure-art80-hearing",
+    lawName: "قانون الإجراءات المدنية الاتحادي",
+    lawType: "civil",
+    articleNumber: "المادة 80",
+    title: "استدعاء الخصوم وترتيب المرافعة",
+    content: "يُستدعى الخصوم ويُنادى عليهم بواسطة المحضر في التاريخ المحدد لنظر الجلسة، والمدعي أحق بالكلام أولاً ما لم يقرّ المدعى عليه بوقائع الدعوى ويدّعِ أسباباً قانونية أخرى فتكون له الأولوية. ولصاحب الحق في الكلام أولاً عرض دعواه أو دفاعه وأدلته قبل الطرف الآخر.",
+  },
+
+  // =========================================================
+  // CONSUMER — قانون حماية المستهلك الاتحادي (15/2020)
+  // Portal: legislations/1455
+  // =========================================================
+  {
+    id: "consumer-art1-definitions",
+    lawName: "قانون حماية المستهلك الاتحادي",
+    lawType: "consumer",
+    articleNumber: "المادة 1",
+    title: "خدمات ما بعد البيع والتضليل",
+    content: "خدمات ما بعد البيع تعني العناية بالسلعة أو الخدمة بما يحفظ جودتها، وتشمل الصيانة وقطع الغيار والدعم الفني، مع التزام المزود بإصلاح العيب أو إعادة تقديم الخدمة أو استبدال السلعة خلال مدة محددة. ويُعد التضليل إعلان سلعة أو خدمة بمعلومات مضللة أو إغفال معلومات جوهرية تحمل المستهلك على التعاقد لولاها، ويُعد من قبيل التضليل الإعلان عن جوائز أو تخفيضات وهمية.",
+  },
+  {
+    id: "consumer-art12-flaw",
+    lawName: "قانون حماية المستهلك الاتحادي",
+    lawType: "consumer",
+    articleNumber: "المادة 12",
+    title: "العيب في السلعة أو الخدمة",
+    content: "عند اكتشاف عيب في السلعة أو الخدمة يُلزم المزود بإصلاحه أو استبدال السلعة أو استردادها ورد ثمنها أو إعادة تقديم الخدمة دون مقابل، وفق ما تحدده اللائحة التنفيذية للقانون.",
+  },
+  {
+    id: "consumer-art13-recurrence",
+    lawName: "قانون حماية المستهلك الاتحادي",
+    lawType: "consumer",
+    articleNumber: "المادة 13",
+    title: "تكرار العيب",
+    content: "إذا تكرر العيب نفسه في السلعة ثلاث مرات خلال السنة الأولى من تسليمها للمستهلك وكان يؤثر جوهرياً في جودة وظيفتها، تطبق على المزود الالتزامات المقررة نظاماً لمعالجة التكرار وفق اللائحة التنفيذية.",
+  },
+
+  // =========================================================
+  // TRAFFIC — قانون تنظيم السير والمرور الاتحادي (مرسوم بقانون 14/2024)
+  // Portal: legislations/2598 — issued 2024-09-30
+  // =========================================================
+  {
+    id: "traffic-art3-classification",
+    lawName: "قانون تنظيم السير والمرور الاتحادي",
+    lawType: "traffic",
+    articleNumber: "المادة 3",
+    title: "تصنيف المركبات",
+    content: "تحدد اللائحة التنفيذية لهذا المرسوم بقانون تصنيف المركبات بأنواعها ومواصفاتها ومعاييرها، وتصنيف وسائل النقل الشخصية.",
+  },
+  {
+    id: "traffic-art4-signs",
+    lawName: "قانون تنظيم السير والمرور الاتحادي",
+    lawType: "traffic",
+    articleNumber: "المادة 4",
+    title: "التزام مستخدمي الطريق بقواعد المرور",
+    content: "على كل مستخدم للطريق مراعاة علامات وقواعد وآداب المرور المنظمة للسير، والامتثال لأوامر وتعليمات عضو السلطة المختصة بالمرور أو من تخوّله السلطة بأعمال ذات صلة بتنظيم المرور.",
+  },
+  {
+    id: "traffic-art34-plate-misuse",
+    lawName: "قانون تنظيم السير والمرور الاتحادي",
+    lawType: "traffic",
+    articleNumber: "المادة 34",
+    title: "عقوبة إساءة استعمال لوحة المركبة",
+    content: "يُعاقب بالحبس وبغرامة لا تقل عن 20,000 درهم أو بإحدى العقوبتين كل من زوّر لوحة مركبة أو قلّدها أو استعمل لوحة مزوّرة أو مقلّدة، أو شوّه بيانات اللوحة أو طمسها أو غيّرها أثناء الاستعمال، أو سمح لغيره باستعمال لوحة يعلم طمسها أو تشويهها أو تغييرها، أو نقل لوحة من مركبة إلى أخرى دون موافقة سلطة الترخيص.",
+  },
+
+  // =========================================================
+  // FAMILY — الأحوال الشخصية (verified:false — re-verify before citing)
+  // =========================================================
+  {
+    id: "family-41-2024-scope",
+    lawName: "قانون الأحوال الشخصية الاتحادي",
+    lawType: "family",
+    articleNumber: null,
+    title: "نطاق قانون الأحوال الشخصية الاتحادي",
+    content: "يُعد المرسوم بقانون اتحادي رقم 41 لسنة 2024 بشأن إصدار قانون الأحوال الشخصية المرجع الاتحادي العام لمسائل الأسرة في الدولة فيما لم تختص به إمارة بتشريع محلي، وتسري أحكامه على الوقائع من تاريخ نفاذه وفق أحكامه الانتقالية. قبل الاعتماد على أي حكم تفصيلي يجب الرجوع إلى النص الرسمي المنشور في بوابة التشريعات.",
+    metadata: { source: "UAE Legislation Portal (reference in Cabinet Resolution 142/2026)", verified: false },
+  },
+  {
+    id: "family-41-2022-civil",
+    lawName: "قانون الأحوال الشخصية المدنية الاتحادي",
+    lawType: "family",
+    articleNumber: null,
+    title: "الأحوال الشخصية المدنية لغير المسلمين",
+    content: "نظّم المرسوم بقانون اتحادي رقم 41 لسنة 2022 بشأن الأحوال الشخصية المدنية الزواج المدني والطلاق المدني لغير المسلمين وبعض أحكام الأسرة والتركات في نطاقه، وذلك أمام المحاكم المختصة وفق إجراءات كل إمارة. قبل الاعتماد على أي حكم تفصيلي يجب الرجوع إلى النص الرسمي المنشور في بوابة التشريعات.",
+    metadata: { source: "UAE Legislation Portal (reference in Cabinet Resolution 142/2026)", verified: false },
+  },
+
+  // =========================================================
+  // DATA PROTECTION — حماية البيانات الشخصية الاتحادي (45/2021)
+  // =========================================================
+  {
+    id: "pdpl-45-2021-scope",
+    lawName: "قانون حماية البيانات الشخصية الاتحادي",
+    lawType: "social",
+    articleNumber: null,
+    title: "حماية البيانات الشخصية في الإمارات",
+    content: "أصدر القانون الاتحادي بمرسوم رقم 45 لسنة 2021 قانون حماية البيانات الشخصية الاتحادي، الذي ينظم معالجة البيانات الشخصية وحقوق أصحابها والتزامات المتحكمين والمعالجين، وتُستكمل أحكامه باللوائح والقرارات التنفيذية الصادرة عن الجهات المختصة. عند جمع بيانات شخصية في خدمة قانونية يجب تحديد الغرض والأساس القانوني للمعالجة ومدة الاحتفاظ وفق القانون.",
+    metadata: { source: "UAE Legislation Portal", verified: false },
+  },
+
+  // =========================================================
+  // DUBAI LOCAL — rental registration & committee (verified:false)
+  // =========================================================
+  {
+    id: "dubai-rental-committee",
+    lawName: "قانون إيجار العقارات في إمارة دبي",
+    lawType: "rental",
+    jurisdictionCode: "AE-DU",
+    articleNumber: null,
+    title: "لجنة فض المنازعات الإيجارية في دبي",
+    content: "في إمارة دبي تُنظَّم العلاقة بين المؤجر والمستأجر بقانون تنظيم العلاقة بين المؤجرين والمستأجرين وتعديلاته، وتختص لجنة فض المنازعات الإيجارية بنظر منازعات الإيجار السكني والتجاري في الإمارة، ولا يُقبل نظر دعوى إخلاء أو مطالبة إيجارية قبل استيفاء متطلبات التسجيل والاختصاص المقررة لدى الجهات المختصة في دبي.",
+    metadata: { source: "Dubai official portals (dubai.gov.ae)", verified: false },
+  },
+  {
+    id: "dubai-ejari-registration",
+    lawName: "تسجيل عقود الإيجار في دبي (إيجاري)",
+    lawType: "rental",
+    jurisdictionCode: "AE-DU",
+    articleNumber: null,
+    title: "تسجيل عقد الإيجار بنظام إيجاري",
+    content: "يجب تسجيل عقود الإيجار السكنية والتجارية في إمارة دبي بنظام إيجاري التابع لدائرة الأراضي والأملاك في دبي، ويُعتد بالعقد المسجل مرجعاً للعلاقة بين الطرفين لدى الجهات الرسمية ولجنة فض المنازعات الإيجارية. احتفظ بنسخة عقد إيجاري وإيصالات السداد عند أي نزاع.",
+    metadata: { source: "Dubai Land Department / dubai.gov.ae", verified: false },
+  },
+
+  // =========================================================
+  // ABU DHABI LOCAL — Tawtheeq & civil marriage (verified:false)
+  // =========================================================
+  {
+    id: "abudhabi-tawtheeq",
+    lawName: "توثيق عقود الإيجار في أبوظبي",
+    lawType: "rental",
+    jurisdictionCode: "AE-AZ",
+    articleNumber: null,
+    title: "توثيق عقد الإيجار بنظام توثيق",
+    content: "في إمارة أبوظبي تُوثَّق عقود الإيجار بنظام توثيق التابع للجهات البلدية المختصة في الإمارة، ويُعتد بالتوثيق مرجعاً رسمياً للعلاقة الإيجارية أمام الجهات الحكومية والمحاكم. احتفظ بنسخة التوثيق وإيصالات السداد عند أي نزاع.",
+    metadata: { source: "Abu Dhabi official portals (abudhabi.gov.ae)", verified: false },
+  },
+  {
+    id: "abudhabi-civil-marriage",
+    lawName: "قانون الزواج المدني في أبوظبي",
+    lawType: "family",
+    jurisdictionCode: "AE-AZ",
+    articleNumber: null,
+    title: "الزواج المدني لغير المسلمين في أبوظبي",
+    content: "نظّم قانون أبوظبي رقم 14 لسنة 2021 الزواج المدني وإجراءاته لغير المسلمين في إمارة أبوظبي، بما يشمل توثيق الزواج المدني وآثاره ومسائل حضانة الأطفال المشتركة في نطاقه، أمام المحاكم المختصة في الإمارة. قبل الاعتماد على أي حكم تفصيلي يجب الرجوع إلى النص الرسمي المنشور لدى الجهات الرسمية في أبوظبي.",
+    metadata: { source: "Abu Dhabi official portals (abudhabi.gov.ae)", verified: false },
+  },
+];

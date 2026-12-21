@@ -1,0 +1,20 @@
+name: schema-sql-helper (temporary)
+on:
+  push:
+    branches: [tmp/schema-sql-helper]
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx prisma generate
+      - name: Full DDL from schema (empty -> schema)
+        run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > full-schema.sql
+      - run: wc -l full-schema.sql && grep -c "CREATE TABLE" full-schema.sql
+      - name: Print DDL to log
+        run: cat full-schema.sql

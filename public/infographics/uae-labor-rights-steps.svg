@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>
+<rect width="1080" height="1350" fill="url(#g)"/>
+<rect x="56" y="56" width="968" height="1238" rx="36" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+<text x="540" y="520" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="92" font-weight="bold" fill="#ffffff">حقوقك العمالية</text>
+<text x="540" y="640" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="44" fill="#e5e7eb">Your Labour Rights — UAE</text>
+<line x1="340" y1="720" x2="740" y2="720" stroke="#ffffff" stroke-opacity="0.6" stroke-width="4"/>
+<text x="540" y="820" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="40" fill="#e5e7eb">WakeelyPro UAE — معلومات قانونية عامة</text>
+<text x="540" y="880" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="34" fill="#cbd5e1">General legal information · not legal advice</text>
+</svg>

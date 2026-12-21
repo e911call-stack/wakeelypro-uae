@@ -1,0 +1,67 @@
+/* Consultation call-to-action on partner profiles.
+   Solid brand button with a shadow and a gentle pulse ring that draws the eye.
+   The pulse stops for users who prefer reduced motion. */
+
+.consult-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 30px;
+  border-radius: 999px;
+  background: #13705c;
+  border: 2px solid #0f5b4a;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-decoration: none;
+  box-shadow: 0 18px 40px -14px rgba(19, 112, 92, 0.7);
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  animation: consult-cta-pulse 2.4s ease-out infinite;
+}
+
+.consult-cta svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.consult-cta:hover {
+  background: #0f5b4a;
+  transform: translateY(-2px);
+  box-shadow: 0 22px 46px -14px rgba(19, 112, 92, 0.85);
+}
+
+.consult-cta:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 3px;
+}
+
+@keyframes consult-cta-pulse {
+  0% {
+    box-shadow:
+      0 18px 40px -14px rgba(19, 112, 92, 0.7),
+      0 0 0 0 rgba(19, 112, 92, 0.45);
+  }
+  70% {
+    box-shadow:
+      0 18px 40px -14px rgba(19, 112, 92, 0.7),
+      0 0 0 14px rgba(19, 112, 92, 0);
+  }
+  100% {
+    box-shadow:
+      0 18px 40px -14px rgba(19, 112, 92, 0.7),
+      0 0 0 0 rgba(19, 112, 92, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .consult-cta,
+  .consult-cta:hover {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

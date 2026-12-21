@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feature/**]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    # Explicit single job, no matrix: the check-run name is exactly "ci",
+    # which is the context name required by main's branch protection.
+    name: ci
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        # Runs the full unit suite (~212 tests). All external services are
+        # mocked at the unit level; the env placeholders below only satisfy
+        # startup validation in modules that check env at import time.
+        run: npm test
+        env:
+          DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci?sslmode=disable"
+          DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci?sslmode=disable"
+          JWT_SECRET: "ci-test-placeholder-secret-32-characters-min"
+          GEMINI_API_KEY: "ci-placeholder"
+          UPSTASH_REDIS_REST_URL: "https://ci-placeholder.upstash.io"
+          UPSTASH_REDIS_REST_TOKEN: "ci-placeholder"
+          BLOB_READ_WRITE_TOKEN: "ci-placeholder"
+          RESEND_API_KEY: "ci-placeholder"
+          NEXT_PUBLIC_SITE_URL: "https://ci-placeholder.example.com"
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Regression guards (forbidden patterns)
+        # Fails if a forbidden pattern (see scripts/check-guards.sh) reappears.
+        run: npm run check:guards
+
+      - name: Build
+        # These are NOT real credentials — the app doesn't contact any live
+        # service during `next build` (verified: no page fetches data at
+        # build time). They only exist so Prisma's connection-string parser
+        # and the app's startup env checks are satisfied. No need to copy
+        # anything from Vercel/Neon/Upstash/Resend for this step.
+        run: npm run build
+        env:
+          DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci?sslmode=disable"
+          DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci?sslmode=disable"
+          JWT_SECRET: "ci-build-placeholder-secret-32-characters-min"
+          GEMINI_API_KEY: "ci-placeholder"
+          UPSTASH_REDIS_REST_URL: "https://ci-placeholder.upstash.io"
+          UPSTASH_REDIS_REST_TOKEN: "ci-placeholder"
+          BLOB_READ_WRITE_TOKEN: "ci-placeholder"
+          RESEND_API_KEY: "ci-placeholder"
+          NEXT_PUBLIC_SITE_URL: "https://ci-placeholder.example.com"
+
+      - name: Production dependency audit (F1 gate)
+        # Fails on high/critical advisories in PRODUCTION dependencies only,
+        # except advisories explicitly waived in scripts/audit-gate.mjs (each
+        # waiver carries a rationale + re-evaluation trigger; see SECURITY_FIXES.md).
+        # Dev-only advisories are tracked but do not block (see SECURITY_FIXES.md).
+        run: node scripts/audit-gate.mjs
+
+  drift:
+    # F10: schema-vs-migrations drift gate. Replays all migrations into a
+    # throwaway shadow database (pgvector-enabled image — the pgvector
+    # migration needs the extension) and diffs the result against
+    # schema.prisma. Any drift fails the build.
+    name: prisma-drift
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: prisma
+          POSTGRES_PASSWORD: prisma
+          POSTGRES_DB: shadow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prisma"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Detect schema/migration drift
+        env:
+          SHADOW_DATABASE_URL: postgresql://prisma:prisma@localhost:5432/shadow
+        run: |
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --exit-code > drift.sql || code=$?
+          code=${code:-0}
+          # Prisma 5 contract for --exit-code: 0 = diff EMPTY (no drift, good);
+          # 2 = diff NON-EMPTY (drift, fail); 1 = error.
+          if [ $code -eq 2 ]; then
+            # Only the known pgvector items in scripts/drift-known-items.txt are allowed.
+            # Anything else in the diff fails the job.
+            scripts/check-drift-output.sh drift.sql
+          elif [ $code -eq 0 ]; then
+            echo "No drift — migrations and schema.prisma are in sync."
+          else
+            echo "::error::prisma migrate diff failed with exit code $code"
+            exit $code
+          fi

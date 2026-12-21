@@ -1,0 +1,5 @@
+[+] Added extensions
+  - pgcrypto
+  - vector
+[*] Changed the `LegalCorpus` table
+  [-] Removed index on columns (embedding)

@@ -1,0 +1,2570 @@
+// WakeelyPro — Prisma schema
+// Mirrors the data model in PRD § 8.3
+// Uses PostgreSQL (Neon)
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [pgvector(map: "vector"), pgcrypto]
+}
+
+// ----- Enums -----
+
+enum Role {
+  CITIZEN
+  LAWYER
+  ADMIN
+}
+
+enum Language {
+  ar
+  en
+}
+
+enum DocumentType {
+  rental
+  employment
+  traffic
+  consumer
+  general
+}
+
+enum LawyerScore {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FLAGGED
+}
+
+enum DocStatus {
+  PENDING
+  PROCESSED
+  REVIEWED
+  FAILED
+}
+
+enum LeadStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CONVERTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum ConsultationStatus {
+  REQUESTED
+  PAID
+  ASSIGNED
+  COMPLETED
+}
+
+enum AppointmentStatus {
+  PENDING_PAYMENT
+  PAID
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum RiskSeverity {
+  low
+  medium
+  high
+}
+
+enum LegalCorpusStatus {
+  in_force
+  amended
+  repealed
+  superseded
+}
+
+// ----- AI Legal Q&A Knowledge Library enums (Spec §§6-9, 13-14, 26, 29, 46) -----
+
+enum QuestionSourceType {
+  ai_generated
+  user_submitted
+  lawyer_submitted
+  editorial
+  imported
+}
+
+enum AnswerType {
+  ai
+  lawyer
+  hybrid
+  editorial
+}
+
+enum AnswerReviewStatus {
+  not_reviewed
+  pending_review
+  reviewed
+  approved
+  rejected
+  needs_revision
+}
+
+enum QualityLevel {
+  LEVEL_0  // AI generated, not reviewed
+  LEVEL_1  // AI generated with validated citations
+  LEVEL_2  // Editorially reviewed
+  LEVEL_3  // Lawyer reviewed
+  LEVEL_4  // Lawyer reviewed and verified against current legislation
+}
+
+enum SourceStatus {
+  draft
+  active
+  amended
+  superseded
+  archived
+}
+
+enum GenerationJobStatus {
+  pending
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum UncertaintyLevel {
+  CLEAR_LEGAL_RULE
+  FACT_DEPENDENT
+  INSUFFICIENT_SOURCE_INFO
+  CONFLICTING_SOURCES
+  REQUIRES_PROFESSIONAL_REVIEW
+}
+
+// ----- Legal Intelligence Layer enums -----
+
+enum QuestionVisibility {
+  public_q
+  private_q
+  ai_only
+}
+
+enum QuestionStatus {
+  draft
+  submitted
+  ai_processing
+  awaiting_user_info
+  open_for_answers
+  answered
+  lawyer_contacted
+  resolved
+  closed
+  moderated
+  rejected
+}
+
+enum MatterStatus {
+  new_matter
+  intake
+  awaiting_documents
+  lawyer_requested
+  lawyer_assigned
+  consultation_scheduled
+  active
+  resolved
+  closed
+}
+
+enum IntakeStatus {
+  in_progress
+  completed
+  abandoned
+}
+
+enum ModerationStatus {
+  ok
+  pending_review
+  flagged
+  removed
+}
+
+enum NotificationKind {
+  new_answer
+  answer_helpful
+  lawyer_responded
+  matched_lawyer
+  lawyer_accepted
+  new_message
+  document_uploaded
+  ai_analysis_completed
+  deadline_approaching
+  moderation_action
+  new_lead
+  new_question
+  contract_review_requested
+}
+
+enum ConversationKind {
+  lead
+  matter
+  direct
+}
+
+enum ReportReason {
+  spam
+  advertising
+  abuse
+  personal_data
+  fake_legal
+  impersonation
+  inappropriate
+  ai_misinformation
+  dangerous_instructions
+  other
+}
+
+// ----- Core models -----
+
+model User {
+  id             String   @id @default(cuid())
+  phone          String   @unique
+  email          String?  @unique
+  name           String
+  role           Role     @default(CITIZEN)
+  language       Language @default(ar)
+  isVerified     Boolean  @default(false)
+  // sessionVersion — bumped whenever the user's role or verification state
+  // changes. Embedded in the JWT; stale tokens (whose version < DB version)
+  // are rejected by requireFreshRole(). See src/lib/session-server.ts.
+  sessionVersion Int      @default(0)
+  // revokedAt — set when the user is force-logged-out (admin action,
+  // password reset, suspicious activity). Stale JWTs are rejected.
+  revokedAt      DateTime?
+  // staffRole — nullable. Only set for ADMIN users who have a granular
+  // staff role (SUPER_ADMIN, MODERATOR, FINANCE, etc.). When null but
+  // role=ADMIN, the user has default ADMIN permissions. When set, the
+  // user's permissions are the union of their staffRole's defaults +
+  // any individual StaffPermission overrides.
+  staffRole      String?
+  // ── Optional 2FA (TOTP) for admins ────────────────────────────────────
+  // twoFactorSecret — Base32 TOTP secret. Set when an admin begins 2FA
+  // setup; only meaningful once twoFactorEnabled=true. Nullable: most
+  // users never enable 2FA.
+  twoFactorSecret String?
+  // twoFactorEnabled — when true, admin logins get a JWT with
+  // twoFaPending=true and must complete a TOTP challenge at
+  // /auth/verify-2fa before /admin/* or any admin API accepts them.
+  twoFactorEnabled Boolean @default(false)
+  // twoFactorBackupCodes — JSON array of sha256 hashes of one-time backup
+  // codes (plaintext shown once at enable time). A consumed code's hash is
+  // removed so it can never be reused.
+  twoFactorBackupCodes Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lawyerProfile LawyerProfile?
+  documents     Document[]
+  analyses      Analysis[]
+  leads         Lead[]      @relation("UserLeads")
+  payments      Payment[]
+  reviews         Review[]
+  consultations   Consultation[]
+  clientAppointments Appointment[]
+
+  // Legal Intelligence Layer relations
+  legalQuestions       LegalQuestion[]
+  legalAnswers         LegalAnswer[]
+  reviewedAnswers      LegalAnswer[]   @relation("AnswerReviewer")
+  legalMatters         LegalMatter[]     @relation("UserMatters")
+  legalIntakes         LegalIntake[]
+  notifications        Notification[]
+  conversations        Conversation[]    @relation("UserConversations")
+  sentMessages         Message[]
+  contentReports       ContentReport[]
+  questionVotes        QuestionVote[]
+  documentAnalyses     DocumentAnalysis[]
+  intakeMessages       LegalIntakeMessage[]
+  matterDocuments      MatterDocument[]  @relation("UserMatterDocs")
+  aiAnalysisLogs       AIAnalysisLog[]
+  // M3: eligibility checks relation
+  eligibilityChecks    EligibilityCheck[]
+  // Spec: Knowledge Library relations
+  qaFeedback          QAFeedback[]     @relation("QAFeedbackUser")
+  createdJobs         QAGenerationJob[] @relation("JobCreator")
+  reviewedJobs        QAGenerationJob[] @relation("JobReviewer")
+  // M5: Contract Generation relations
+  generatedContracts   GeneratedContract[]
+  reviewedContracts    GeneratedContract[] @relation("ContractReviewer")
+  // Phase 12: Staff permissions (granular RBAC)
+  staffPermissions     StaffPermission[]
+
+  @@index([phone])
+  @@index([role])
+  @@index([staffRole])
+}
+
+// ─── Phase 12: Staff Permission (granular RBAC) ────────────────────────
+// Per-user permission overrides. A staff member's effective permissions
+// are: (their staffRole's default permissions) ∪ (their StaffPermission
+// entries with granted=true) − (entries with granted=false).
+// See src/lib/admin/permissions.ts for role → permission mapping.
+model StaffPermission {
+  id         String   @id @default(cuid())
+  userId     String
+  permission String   // e.g. "users:suspend", "payments:refund"
+  granted    Boolean  @default(true) // false = explicitly revoked
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+// ─── Phase 13: Feature Flags + Platform Settings ───────────────────────
+// FeatureFlag controls feature availability per-environment (production,
+// preview, development). Server-side enforced via the middleware.
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g. "ai_analysis", "appointments", "maintenance_mode"
+  label       String   // human-readable
+  description String?  @db.Text
+  enabled     Boolean  @default(true)
+  // Production-specific override (null = use default)
+  enabledProd Boolean?
+  // When this flag is a maintenance_mode flag, this message is shown
+  errorMessageAr String?
+  errorMessageEn String?
+  updatedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([key])
+  @@index([enabled])
+}
+
+// PlatformSetting stores key-value operational settings that the admin
+// can change without a redeploy. Only safe, non-secret settings belong
+// here — never API keys, passwords, or connection strings.
+model PlatformSetting {
+  id         String   @id @default(cuid())
+  key        String   @unique // e.g. "consultation_price", "default_language"
+  value      String   @db.Text
+  type       String   @default("string") // string | number | boolean | json
+  label      String   // human-readable
+  description String? @db.Text
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+}
+
+model LawyerProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  barNumber       String   @unique
+  bio             Json     // { ar: string, en: string }
+  specialties     String[] // ["labor", "rental", ...]
+  cities          String[] // ["Dubai", "Sharjah", ...]
+  hourlyRate      Int      // AED/hour
+  yearsExperience Int      @default(0)
+  successStories  Int      @default(0)
+  languages       Language[] @default([ar])
+  verified        Boolean  @default(false)
+  isAvailable     Boolean  @default(true)
+  rating          Float    @default(0)
+  totalReviews    Int      @default(0)
+  avatarUrl       String?
+  isFeatured      Boolean  @default(false)
+  subscriptionTier String? // basic | pro | enterprise
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads           Lead[]          @relation("LawyerLeads")
+  reviews         Review[]
+  availability    LawyerAvailability[]
+  blockedDates    LawyerBlockedDate[]
+  appointments    Appointment[]
+  payouts         LawyerPayout[]
+
+  // Legal Intelligence Layer relations
+  legalAnswers        LegalAnswer[]
+  knowledgeReviews    LegalAnswer[]    @relation("LawyerAnswerReviewer")  // Spec §25
+  assignedMatters     LegalMatter[]    @relation("LawyerMatters")
+  lawyerReputation   LawyerReputation?
+  conversations      Conversation[]   @relation("LawyerConversations")
+  practiceAreas      LawyerPracticeArea[]
+  intakeRecommendations LegalIntakeRecommendedLawyer[]  // Decision C-6: lawyer side of the recommended-lawyers join table
+
+  @@index([verified])
+  @@index([isAvailable])
+  @@index([rating])
+}
+
+model Document {
+  id            String       @id @default(cuid())
+  userId        String
+  fileUrl       String       // Vercel Blob pathname (private; served via signed URLs)
+  fileType      String       // pdf | image
+  fileSize      Int          @default(0)
+  title         String
+  documentType  DocumentType
+  status        DocStatus    @default(PENDING)
+  contentExcerpt String?     // OCR/parsed text snippet
+  metadata      Json?        // additional file metadata
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses  Analysis[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([documentType])
+}
+
+model Analysis {
+  id              String       @id @default(cuid())
+  documentId      String
+  userId          String
+  documentType    DocumentType
+  documentTitle   String
+  summary         String       @db.Text
+  rights          String[]     // list of rights in plain text
+  obligations     String[]     // list of obligations
+  risks           Json         // [{ text: string, severity: "low"|"medium"|"high" }]
+  lawyerScore     LawyerScore
+  lawyerReason    String       @db.Text
+  nextSteps       Json         // [{ title, description, isPaid }]
+  sources         Json         // [{ lawName, articleNumber?, excerpt }] — display only
+  sourceIds       String[]     @default([]) // Decision §3.2: FKs to LegalCorpus.id for change-impact analysis
+  confidenceScore Float        @default(0.85)
+  rawResponse     Json?        // raw LLM response for debugging
+  plan            String       @default("free") // free | single | monthly | lawyer_basic | lawyer_pro
+  reviewStatus    ReviewStatus @default(APPROVED)
+  reviewedById    String?      // admin user id
+  reviewNotes     String?      @db.Text
+  reviewedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  document      Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead          Lead?
+  consultations Consultation[]
+  appointments  Appointment[]
+
+  @@index([userId])
+  @@index([reviewStatus])
+  @@index([documentType])
+}
+
+model Lead {
+  id              String     @id @default(cuid())
+  userId          String
+  lawyerId        String
+  analysisId      String?    @unique
+  documentType    DocumentType
+  message         String     @db.Text
+  feeOffered      Int?
+  status          LeadStatus @default(PENDING)
+  respondedAt     DateTime?
+  convertedAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  user     User          @relation("UserLeads", fields: [userId], references: [id], onDelete: Cascade)
+  lawyer   LawyerProfile @relation("LawyerLeads", fields: [lawyerId], references: [id], onDelete: Cascade)
+  analysis Analysis?     @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+
+  @@index([lawyerId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  userId     String
+  lawyerId   String
+  rating     Int      // 1-5
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lawyer LawyerProfile @relation(fields: [lawyerId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lawyerId])
+  @@index([lawyerId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  userId          String
+  amount          Int           // in AED fils (1 AED = 100 fils) — see src/lib/money.ts
+  currency        String        @default("AED")
+  status          PaymentStatus @default(PENDING)
+  kind            String        // single_report | monthly_sub | lawyer_sub | consultation
+  paymentRef      String?       @unique // unique local payment reference: PAY-XXXXXXXXXX
+  provider        String?       // gateway that took the money: paytabs | telr (null = manual)
+  externalId      String?       // gateway transaction reference (PayTabs tran_ref / Telr order ref)
+  invoiceUrl      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consultation  Consultation?
+  appointment   Appointment?
+
+  @@index([userId])
+  @@index([status])
+  @@index([paymentRef])
+}
+
+model OtpChallenge {
+  id          String    @id @default(cuid())
+  email       String
+  // SHA-256(code + ":" + JWT_SECRET) — never store the plain code.
+  codeHash    String
+  attempts    Int       @default(0)
+  // Set when the user successfully verifies; remaining rows are deleted by
+  // a scheduled cleanup once expired.
+  consumedAt  DateTime?
+  expiresAt   DateTime
+  ip          String?
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model Consultation {
+  id              String                @id @default(cuid())
+  analysisId      String
+  userId          String
+  lawyerId        String?               // assigned attorney
+  status          ConsultationStatus    @default(REQUESTED)
+  question        String?               // user's question for the attorney
+  attorneyNotes   String?               @db.Text // the attorney's written review
+  roundNumber     Int                   @default(1)
+  paymentId       String?   @unique
+  createdAt       DateTime              @default(now())
+  completedAt     DateTime?
+  updatedAt       DateTime              @updatedAt
+
+  analysis  Analysis  @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment   Payment?  @relation(fields: [paymentId], references: [id])
+  payoutItems LawyerPayoutItem[]
+
+  @@index([analysisId])
+  @@index([userId])
+  @@index([lawyerId])
+  @@index([status])
+}
+
+// ----- Appointment marketplace -----
+
+model LawyerAvailability {
+  id              String   @id @default(cuid())
+  lawyerProfileId String
+  dayOfWeek       Int      // 0=Sunday, 1=Monday ... 6=Saturday
+  startMinutes    Int      // minutes from midnight (e.g. 540 = 09:00)
+  endMinutes      Int      // minutes from midnight (e.g. 1020 = 17:00)
+  timezone        String   @default("Asia/Dubai")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lawyerProfile LawyerProfile @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([lawyerProfileId])
+}
+
+model LawyerBlockedDate {
+  id              String   @id @default(cuid())
+  lawyerProfileId String
+  date            DateTime // date-only (time is ignored)
+  reason          String?
+  createdAt       DateTime @default(now())
+
+  lawyerProfile LawyerProfile @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([lawyerProfileId, date])
+  @@index([lawyerProfileId])
+}
+
+model Appointment {
+  id               String            @id @default(cuid())
+  clientUserId     String
+  lawyerProfileId  String
+  startAt          DateTime
+  endAt            DateTime
+  status           AppointmentStatus @default(PENDING_PAYMENT)
+  // Intake fields
+  matterType       String?           // labor | rental | family | criminal | commercial | traffic | consumer | general
+  city             String?
+  urgency          String?           // low | medium | high
+  budget           Int?
+  description      String?           @db.Text
+  // Payment link
+  paymentRef          String?           @unique
+  paymentId        String?           @unique
+  // Optional link to existing analysis
+  analysisId       String?
+  // Lawyer notes after completion
+  attorneyNotes    String?           @db.Text
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  clientUser  User           @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+  lawyer      LawyerProfile  @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  payment     Payment?       @relation(fields: [paymentId], references: [id])
+  analysis    Analysis?      @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  payoutItems LawyerPayoutItem[]
+
+  @@index([clientUserId])
+  @@index([lawyerProfileId])
+  @@index([status])
+  @@index([startAt])
+  // Audit fix (§5.1): queried by matter-timeline (where: { analysisId }) —
+  // was a full table scan on the Appointment table.
+  @@index([analysisId])
+  // Reconcile schema drift: the migration 20260729160615_add_appointment_marketplace
+  // creates this unique index, but it was missing from schema.prisma — meaning
+  // `prisma db push` would silently drop it. Adding it here so db push and
+  // migrate deploy produce the same DB shape.
+  @@unique([lawyerProfileId, startAt])
+}
+
+// ----- Lawyer payouts (audit H8, Sprint 3) -----
+// Money flow: citizen pays the PLATFORM via Payment (Payment/PAID) -> platform
+// owes the lawyer their share -> an ADMIN periodically creates a payout run
+// for one lawyer, attaches the earning items (appointments + consultations
+// that are COMPLETED and not yet part of another payout), approves it, sends
+// the money MANUALLY via the Payment dashboard (no lawyer-facing transfer API),
+// then records the transfer reference and marks it PAID.
+//
+// DESIGN NOTES:
+// - amountFils uses the canonical fils scale (1 AED = 1000 fils) — matches
+//   Payment.amount and src/lib/money.ts. Never store floats for money.
+// - calculatedById / approvedById are plain strings (no FK) following the
+//   AuditLog.actorId convention; the full actor trail also lives in AuditLog.
+// - An item references EITHER an appointment OR a consultation (exactly one
+//   must be non-null — enforced in application logic, not a DB constraint,
+//   because Postgres CHECK constraints are not expressible in Prisma).
+// - ON DELETE RESTRICT on the lawyer: you cannot delete a lawyer who has
+//   payout history (financial records must survive). Items detach (SET NULL)
+//   if the underlying appointment/consultation is ever hard-deleted.
+enum LawyerPayoutStatus {
+  PENDING      // draft — items can still be attached/removed
+  CALCULATED   // totals frozen — awaiting admin approval
+  APPROVED     // approved — awaiting the manual Payment transfer
+  PAID         // money sent — transferRef + paidAt recorded
+  FAILED       // transfer failed — fix and retry, or cancel
+  CANCELLED
+}
+
+model LawyerPayout {
+  id              String             @id @default(cuid())
+  lawyerProfileId String
+  status          LawyerPayoutStatus @default(PENDING)
+  amountFils      Int                @default(0) // sum of item amounts (fils)
+  currency        String             @default("AED")
+  periodStart     DateTime?          // optional reporting window
+  periodEnd       DateTime?
+  itemCount       Int                @default(0) // denormalized for quick admin lists
+  calculatedById  String?            // admin who froze the totals
+  approvedById    String?            // admin who approved the transfer
+  transferRef String?            // reference from the Payment dashboard after the manual transfer
+  note            String?            @db.Text
+  calculatedAt    DateTime?
+  approvedAt      DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  lawyerProfile LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Restrict)
+  items         LawyerPayoutItem[]
+
+  @@index([lawyerProfileId, status])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LawyerPayoutItem {
+  id             String  @id @default(cuid())
+  payoutId       String
+  appointmentId  String? // earning from a COMPLETED appointment
+  consultationId String? // earning from a COMPLETED consultation
+  amountFils     Int     // lawyer's share for this item (fils)
+  createdAt      DateTime @default(now())
+
+  payout       LawyerPayout  @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  consultation Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+
+  @@index([payoutId])
+  @@index([appointmentId])
+  @@index([consultationId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String   // e.g. "analysis.approved", "lawyer.verified"
+  entity    String   // e.g. "Analysis", "LawyerProfile"
+  entityId  String
+  metadata  Json?
+  // Decision §10.2: lifecycle audit extensions for forensic value
+  before    Json?    // entity state before the action (for diff)
+  after     Json?    // entity state after the action (for diff)
+  ipAddress String?  // client IP address
+  userAgent String?  // client User-Agent string
+  reasonCode String?  // structured reason code, e.g. "policy_violation", "user_request"
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@index([action])
+  @@index([reasonCode])
+}
+
+// ----- Legal corpus (for RAG) -----
+// Embeddings are stored separately in pgvector; this table holds the source chunks.
+//
+// Self-hosted law tool layer:
+//   - `status` + amendment fields power `validateCitation` / `checkCurrency`
+//   - `lawNameEn` makes the corpus bilingual (Arabic primary, English secondary)
+//   - `sourceUrl` + `lastCheckedAt` give provenance for the verbatim statute text
+//   - All retrieval is local — no external MCP dependency in production.
+//   - pgvector embedding column is added via raw SQL in prisma/setup.sql.
+
+model LegalCorpus {
+  id            String             @id @default(cuid())
+  lawName       String
+  lawNameEn     String?
+  lawNumber     String?            // official law number, canonical "number/year" form e.g. "33/2021"
+  jurisdictionCode String         @default("AE") // AE = federal UAE, AE-DU = Dubai, AE-AZ = Abu Dhabi
+  lawType       String             // labor | rental | civil | traffic | consumer | family | constitutional | commercial | social
+  articleNumber String?
+  title         String?
+  content       String             @db.Text
+  metadata      Json?
+  status        LegalCorpusStatus  @default(in_force)
+  effectiveFrom DateTime?
+  effectiveTo   DateTime?
+  amendedBy     String?            // free-text reference, e.g. "Law 14/2024 §3"
+  supersededBy  String?            // free-text reference to the replacing provision
+  sourceUrl     String?
+  lastCheckedAt DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  // pgvector embedding (768 dims). Managed by SQL migrations, not by Prisma queries.
+  embedding     Unsupported("vector(768)")?
+
+  // M2: back-relation for Service / Procedure citations
+  serviceCitations ServiceSourceCitation[]
+
+  @@index([lawType])
+  @@index([lawName])
+  @@index([jurisdictionCode])
+  @@index([lawNumber])
+  @@index([status])
+  @@index([lawName, articleNumber])
+  @@unique([lawName, articleNumber], map: "LegalCorpus_law_article_uniq")
+}
+
+// ============================================================================
+// LEGAL INTELLIGENCE LAYER — additive models on top of the existing schema.
+// All foreign keys reference existing User / LawyerProfile / Document models.
+// No existing tables are modified or dropped.
+// ============================================================================
+
+// ----- Taxonomy -----
+
+model PracticeArea {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  nameAr      String
+  nameEn      String
+  descriptionAr String? @db.Text
+  descriptionEn String? @db.Text
+  parentId    String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parent            PracticeArea?          @relation("PracticeAreaHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children          PracticeArea[]         @relation("PracticeAreaHierarchy")
+  questions         LegalQuestion[]
+  intakes           LegalIntake[]
+  matters           LegalMatter[]
+  legalSources      LegalSource[]
+  lawyerProfiles    LawyerPracticeArea[]
+  // Spec: Knowledge Library relations
+  topics            LegalTopic[]    @relation("TopicPracticeArea")
+  clusters          QuestionCluster[] @relation("ClusterPracticeArea")
+  knowledgeGaps     KnowledgeGap[]   @relation("GapPracticeArea")
+
+  // M2: back-relation for services
+  services          Service[]
+
+  @@index([parentId])
+  @@index([isActive])
+}
+
+model Jurisdiction {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  nameAr     String
+  nameEn     String
+  country    String
+  region     String?
+  city       String?
+  parentId   String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  parent       Jurisdiction?    @relation("JurisdictionHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Jurisdiction[]   @relation("JurisdictionHierarchy")
+  questions   LegalQuestion[]
+  answers     LegalAnswer[]
+  matters     LegalMatter[]
+  intakes     LegalIntake[]
+  legalSources LegalSource[]
+  // Spec: Knowledge Library relations
+  clusters   QuestionCluster[]  @relation("ClusterJurisdiction")
+  knowledgeGaps KnowledgeGap[]    @relation("GapJurisdiction")
+ citations  AnswerCitation[]    @relation("CitationJurisdiction")
+
+  // M2: back-relation for services
+  services   Service[]
+
+  @@index([country])
+  @@index([region])
+  @@index([parentId])
+}
+
+model LawyerPracticeArea {
+  id              String   @id @default(cuid())
+  lawyerProfileId String
+  practiceAreaId  String
+  isPrimary       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  lawyerProfile LawyerProfile @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  practiceArea PracticeArea  @relation(fields: [practiceAreaId], references: [id], onDelete: Cascade)
+
+  @@unique([lawyerProfileId, practiceAreaId])
+  @@index([lawyerProfileId])
+  @@index([practiceAreaId])
+}
+
+// ----- Legal Q&A -----
+
+model LegalQuestion {
+  id                String             @id @default(cuid())
+  slug              String             @unique
+  title             String
+  originalQuestion  String             @db.Text
+  normalizedQuestion String?            @db.Text
+  language          Language           @default(ar)
+  visibility        QuestionVisibility @default(public_q)
+  anonymousName     String?
+  status            QuestionStatus     @default(submitted)
+
+  // Spec §9: Knowledge Library extensions
+  sourceType        QuestionSourceType  @default(user_submitted)  // Spec §9
+  topicId           String?                                      // Spec §3: LegalTopic FK
+  legalIssueId      String?                                      // Spec §9: LegalIssue FK
+  canonicalQuestionId String?                                     // Spec §10: self-ref for canonical grouping
+  isCanonical       Boolean            @default(false)            // Spec §10
+  createdBy         String?                                      // Spec §9: admin/lawyer who created
+  publishedAt       DateTime?                                    // Spec §9
+
+  practiceAreaId    String?
+  jurisdictionId    String?
+  legalIssue        String?           // kept for backward compat (free-text)
+  country           String?
+  region            String?
+  city              String?
+
+  urgency           String?
+  incidentDate       DateTime?
+  deadlineDate      DateTime?
+
+  aiSummary         String?            @db.Text
+  aiClassification  Json?
+  aiExplanation      String?            @db.Text
+  aiDisclaimer      String?            @db.Text
+  // Decision §3.2: simple citation FKs for change-impact analysis
+  retrievedSourceIds String[]            @default([])  // LegalCorpus.id values the AI grounded this question's analysis in
+  aiAuditLogId      String?
+
+  userId            String
+  moderationStatus  ModerationStatus   @default(ok)
+  piiRedactedAt     DateTime?
+  viewCount         Int                @default(0)
+  answerCount       Int                @default(0)
+  helpfulCount      Int                @default(0)
+
+  seoTitle          String?
+  seoDescription    String?            @db.Text
+  canonicalUrl      String?
+
+  matterId          String?            @unique
+  intakeId          String?            @unique
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceArea   PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  jurisdiction   Jurisdiction?  @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  answers        LegalAnswer[]
+  votes          QuestionVote[]
+  matter         LegalMatter?   @relation(fields: [matterId], references: [id], onDelete: SetNull)
+  intake         LegalIntake?   @relation(fields: [intakeId], references: [id], onDelete: SetNull)
+
+  // Spec §10: Canonical question self-referential relation
+  canonicalParent      LegalQuestion?     @relation("CanonicalQuestionGroup", fields: [canonicalQuestionId], references: [id], onDelete: SetNull)
+  canonicalAlternatives LegalQuestion[] @relation("CanonicalQuestionGroup")
+
+  // Spec §12: Question cluster
+  clusterId      String?                          // FK to QuestionCluster
+  cluster        QuestionCluster?  @relation("ClusterQuestions", fields: [clusterId], references: [id], onDelete: SetNull)
+
+  // Spec §3: Topic taxonomy
+  topic          LegalTopic?      @relation("TopicQuestions", fields: [topicId], references: [id], onDelete: SetNull)
+  issue          LegalIssue?      @relation("IssueQuestions", fields: [legalIssueId], references: [id], onDelete: SetNull)
+
+  // Spec §12: Cluster back-references
+  clusterCanonical QuestionCluster? @relation("ClusterCanonical")
+  gapDraft       KnowledgeGap?    @relation("GapDraftQuestion")
+
+  // Spec §5: Knowledge feedback
+  feedback       QAFeedback[]
+
+  @@index([userId])
+  @@index([visibility])
+  @@index([status])
+  @@index([practiceAreaId])
+  @@index([jurisdictionId])
+  @@index([moderationStatus])
+  @@index([createdAt])
+  @@index([canonicalQuestionId])
+  @@index([sourceType])
+  @@index([isCanonical])
+  @@index([topicId])
+  @@index([legalIssueId])
+  @@index([clusterId])
+}
+
+model LegalAnswer {
+  id                String              @id @default(cuid())
+  questionId        String
+  lawyerId          String?             // Spec §14: nullable — AI answers have no lawyer
+  userId            String?             // Spec §14: nullable for AI/editorial answers
+  body              String              @db.Text
+  disclaimer        String?             @db.Text
+  language          Language            @default(ar)
+  jurisdictionId    String?
+  moderationStatus  ModerationStatus    @default(ok)
+  helpfulVotes      Int                 @default(0)
+  reportCount       Int                 @default(0)
+  isAccepted        Boolean             @default(false)
+
+  // Spec §§13-14, 26, 29: Knowledge Library extensions
+  answerType        AnswerType          @default(lawyer)       // ai|lawyer|hybrid|editorial
+  aiProvider        String?                                   // Spec §49: e.g. "google", "openai"
+  aiModel           String?                                   // Spec §49: e.g. "gemini-2.0-flash"
+  promptVersion     String?                                   // Spec §49: e.g. "legal_answer_generator_v1"
+  confidence        Float?              @default(0)           // Spec §13
+  reviewStatus      AnswerReviewStatus  @default(not_reviewed) // Spec §26
+  qualityLevel      QualityLevel        @default(LEVEL_0)      // Spec §29
+  uncertaintyLevel  UncertaintyLevel?                         // Spec §24
+  reviewerId        String?                                   // Spec §25: lawyer/admin who reviewed
+  reviewedAt        DateTime?                                 // Spec §26
+  knowledgeReviewerId String?                                  // Spec §25: lawyer who did knowledge review
+  lawyerCommentary  String?             @db.Text              // Spec §28: hybrid answers
+  publishedAt       DateTime?                                 // Spec §50
+  versionNumber     Int                 @default(1)           // Spec §50
+  changeReason      String?             @db.Text              // Spec §50
+  supersedesAnswerId String?                                   // Spec §50
+
+  // Spec §19: Structured answer sections (JSON)
+  structuredAnswer  Json?              // { shortAnswer, whatLawProvides, exceptions, inPractice, whenToSeekHelp }
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  question     LegalQuestion    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  lawyer       LawyerProfile?   @relation(fields: [lawyerId], references: [id], onDelete: SetNull)
+  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  jurisdiction  Jurisdiction?    @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  reviewer      User?            @relation("AnswerReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  knowledgeReviewer LawyerProfile? @relation("LawyerAnswerReviewer", fields: [knowledgeReviewerId], references: [id], onDelete: SetNull)
+  citations    AnswerCitation[]  // Spec §20
+  versions     AnswerVersion[]  // Spec §50
+
+  @@index([questionId])
+  @@index([lawyerId])
+  @@index([moderationStatus])
+  @@index([answerType])
+  @@index([reviewStatus])
+  @@index([qualityLevel])
+  @@index([knowledgeReviewerId])
+  @@index([createdAt])
+}
+
+model QuestionVote {
+  id          String   @id @default(cuid())
+  questionId String
+  userId     String
+  value      Int
+  createdAt   DateTime @default(now())
+
+  question LegalQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, userId])
+  @@index([questionId])
+}
+
+// ----- AI Legal Intake -----
+
+model LegalIntake {
+  id            String       @id @default(cuid())
+  userId        String
+  status        IntakeStatus @default(in_progress)
+  language      Language     @default(ar)
+  rawText       String       @db.Text
+  structured    Json?
+  pendingQuestion String?    @db.Text
+  pendingQuestionId String?
+  finalSummary      String?  @db.Text
+  recommendedPracticeAreaId String?
+  recommendedJurisdictionId String?
+  recommendedLawyers Json?
+  recommendedServices Json?  // Decision §6: Service[] summary (slug, name, priceAed)
+  retrievedSourceIds String[]  @default([])  // Decision §3.2: LegalCorpus.id values the AI grounded this intake in
+  confidence        Float    @default(0)
+  matterId   String?  @unique
+  promptVersion   String    @default("legal_intake_v1")
+  model          String?
+  safetyFlags    String[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  completedAt     DateTime?
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceArea   PracticeArea?  @relation(fields: [recommendedPracticeAreaId], references: [id], onDelete: SetNull)
+  jurisdiction   Jurisdiction?  @relation(fields: [recommendedJurisdictionId], references: [id], onDelete: SetNull)
+  matter         LegalMatter?    @relation(fields: [matterId], references: [id], onDelete: SetNull)
+  question       LegalQuestion?
+  messages       LegalIntakeMessage[]
+  recommendedLawyerRows LegalIntakeRecommendedLawyer[]  // Decision C-6: structured FK-based validation of recommended lawyers
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LegalIntakeMessage {
+  id           String   @id @default(cuid())
+  intakeId     String
+  role         String
+  content      String   @db.Text
+  metadata     Json?
+  createdAt     DateTime @default(now())
+
+  intake LegalIntake @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  user   User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  userId String?
+
+  @@index([intakeId])
+  @@index([createdAt])
+}
+
+// ----- LegalIntakeRecommendedLawyer (Decision C-6) -----
+//
+// Structured join table linking an intake to the lawyers the AI recommended
+// at finalization time. The existing LegalIntake.recommendedLawyers Json?
+// field is kept for display (snapshot at finalization), but this table is the
+// source of truth for FK-based validation:
+//   - POST /api/legal/matters validates that the chosen lawyerId is in this
+//     table's rows for the intake, not in the JSON.
+//   - PATCH /api/legal/matters/[id] (when client assigns lawyerId) checks the
+//     same.
+// Replaces the brittle pattern of parsing the JSON snapshot which can drift
+// when a lawyer changes specialty or becomes unavailable.
+
+model LegalIntakeRecommendedLawyer {
+  id                String   @id @default(cuid())
+  intakeId          String
+  lawyerProfileId   String
+  matchScore        Float    @default(0)   // 0-100, from findMatchingLawyers
+  matchReasons      Json?                  // array of strings explaining the match
+  createdAt         DateTime @default(now())
+
+  intake    LegalIntake    @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+  lawyer    LawyerProfile  @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([intakeId, lawyerProfileId])  // one row per (intake, lawyer) pair
+  @@index([intakeId])
+  @@index([lawyerProfileId])
+  @@index([matchScore])
+}
+
+// ----- Private Legal Matter -----
+
+model LegalMatter {
+  id              String       @id @default(cuid())
+  title           String
+  clientId        String
+  lawyerId        String?
+  serviceId       String?      // M2: link to Service for service-originated matters
+  status          MatterStatus @default(new_matter)
+  facts           String?      @db.Text
+  aiAnalysis      String?      @db.Text
+  notes           String?      @db.Text
+  deadline        DateTime?
+  analysisId      String?
+  practiceAreaId String?
+  jurisdictionId String?
+  country         String?
+  region          String?
+  city            String?
+  urgency         String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  closedAt         DateTime?
+
+  client       User           @relation("UserMatters", fields: [clientId], references: [id], onDelete: Cascade)
+  lawyer       LawyerProfile?  @relation("LawyerMatters", fields: [lawyerId], references: [id], onDelete: SetNull)
+  service      Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  practiceArea PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  jurisdiction Jurisdiction?  @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  documents    MatterDocument[]
+  conversations Conversation[]
+  intake       LegalIntake?
+  question     LegalQuestion?
+  workflow     MatterWorkflow?
+
+  @@index([clientId])
+  @@index([lawyerId])
+  @@index([serviceId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model MatterDocument {
+  id          String   @id @default(cuid())
+  matterId    String
+  documentId  String?
+  uploadedById String
+  fileName    String
+  fileUrl     String
+  fileType    String
+  fileSize    Int       @default(0)
+  description String?  @db.Text
+  aiAnalysis  Json?
+  createdAt    DateTime @default(now())
+
+  matter     LegalMatter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  uploadedBy User        @relation("UserMatterDocs", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([matterId])
+}
+
+model DocumentAnalysis {
+  id           String   @id @default(cuid())
+  userId       String
+  documentId   String?
+  matterDocumentId String?
+  fileName     String
+  extractedText String? @db.Text
+  parties      String[]
+  dates        Json?
+  amounts      Json?
+  deadlines    Json?
+  obligations  String[]
+  notices      String[]
+  clauses      Json?
+  issues       String[]
+  aiSummary    String?  @db.Text
+  rawResponse  Json?
+  confidence   Float    @default(0)
+  promptVersion String  @default("legal_doc_analysis_v1")
+  model        String?
+  createdAt     DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ----- Notifications -----
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  kind      NotificationKind
+  title     String
+  body      String?          @db.Text
+  link      String?
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+// ----- Messaging -----
+
+model Conversation {
+  id          String           @id @default(cuid())
+  kind        ConversationKind @default(direct)
+  clientUserId String
+  lawyerId     String?
+  matterId     String?
+  leadId       String?
+  questionId  String?
+  lastMessageAt DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  clientUser User           @relation("UserConversations", fields: [clientUserId], references: [id], onDelete: Cascade)
+  lawyer     LawyerProfile?  @relation("LawyerConversations", fields: [lawyerId], references: [id], onDelete: SetNull)
+  matter     LegalMatter?    @relation(fields: [matterId], references: [id], onDelete: SetNull)
+  messages   Message[]
+
+  @@index([clientUserId])
+  @@index([lawyerId])
+  @@index([matterId])
+  @@index([lastMessageAt])
+  // Prevent duplicate conversations for the same (client, lawyer, matter) triple.
+  // Previously a double-click on "send message" could create two parallel
+  // conversation rows for the same parties — the TOCTOU race between
+  // findFirst and create. With this unique constraint, the second insert
+  // fails with P2002 and the app can re-fetch the existing conversation.
+  @@unique([clientUserId, lawyerId, matterId], name: "conversation_dedup")
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  conversationId String
+  senderId    String
+  body        String   @db.Text
+  attachments Json?
+  readAt      DateTime?
+  createdAt    DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+}
+
+// ----- Reputation -----
+
+model LawyerReputation {
+  id                String   @id @default(cuid())
+  lawyerId          String   @unique
+  totalAnswers      Int      @default(0)
+  acceptedAnswers   Int      @default(0)
+  totalHelpfulVotes Int      @default(0)
+  totalReports      Int      @default(0)
+  avgResponseHours  Float?
+  responseRate      Float    @default(0)
+  profileCompleteness Float  @default(0)
+  verifiedCredentials Boolean @default(false)
+  successfulConsultations Int @default(0)
+  clientReviewsAvg  Float    @default(0)
+  clientReviewsCount Int     @default(0)
+  score             Float    @default(0)
+  scoreBreakdown    Json?
+  lastRecalculatedAt DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  lawyer LawyerProfile @relation(fields: [lawyerId], references: [id], onDelete: Cascade)
+}
+
+// ----- Content Moderation -----
+
+model ContentReport {
+  id          String       @id @default(cuid())
+  reporterId  String
+  reason      ReportReason
+  details     String?      @db.Text
+  entityType  String
+  entityId    String
+  status      String       @default("open")
+  reviewedById String?
+  reviewedAt  DateTime?
+  createdAt    DateTime     @default(now())
+
+  reporter  User           @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, entityId])
+  @@index([status])
+}
+
+// ----- Legal Sources (formalised abstraction over LegalCorpus) -----
+
+model LegalSource {
+  id              String       @id @default(cuid())
+  title           String
+  shortTitle      String?      // Spec §6: abbreviated reference
+  titleEn         String?
+  jurisdictionId  String?
+  sourceType      String       // statutes|laws|regulations|bylaws|court_decisions|constitution|treaties|forms|other
+  authority       String?      // Spec §6: issuing authority (renamed from issuingAuthority)
+  issuingAuthority String?     // kept for backward compat
+  officialUrl     String?      // Spec §6
+  publicationDate DateTime?
+  effectiveDate   DateTime?
+  expiryDate      DateTime?    // Spec §6
+  language        Language     @default(ar)
+  sourceUrl       String?
+  version         String?
+  status          SourceStatus  @default(active)  // Spec §6: draft|active|amended|superseded|archived
+  citationId      String?      @unique
+  practiceAreaId  String?
+  corpusId        String?
+  fullText        String?      @db.Text  // Spec §6: complete source text
+  documentHash    String?      // Spec §6: content integrity hash
+  country         String?      // Spec §4: country-level field
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  jurisdiction   Jurisdiction?       @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  practiceArea   PracticeArea?        @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  sections       LegalSourceSection[]
+  citations      AnswerCitation[]       // Spec §20: citations referencing this source
+  generationJobs QAGenerationJob[]      // Spec §46: generation queue
+  changeImpacts  SourceChangeImpact[]   // Spec §51: change impact tracking
+
+  // M2: back-relation for Service / Procedure citations (Decision §3.2 rich citation pattern)
+  serviceCitations ServiceSourceCitation[]
+
+  @@index([jurisdictionId])
+  @@index([practiceAreaId])
+  @@index([sourceType])
+  @@index([status])
+  @@index([country])
+}
+
+model LegalSourceSection {
+  id            String       @id @default(cuid())
+  sourceId      String
+  sectionNumber String?      // Spec §7
+  articleNumber String?      // Spec §7: article/article number
+  heading       String?      // Spec §7
+  text          String       @db.Text
+  language      Language     @default(ar)  // Spec §7
+  effectiveDate DateTime?    // Spec §7
+  expiryDate    DateTime?    // Spec §7
+  status        SourceStatus  @default(active)  // Spec §7
+  metadata      Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  source         LegalSource        @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  citations      AnswerCitation[]    // Spec §20
+  generationJobs QAGenerationJob[]  // Spec §46
+
+  @@index([sourceId])
+  @@index([articleNumber])
+}
+
+// ----- AI Audit Log -----
+
+model AIAnalysisLog {
+  id            String   @id @default(cuid())
+  userId        String?
+  matterId      String?
+  intakeId      String?
+  questionId    String?
+  promptVersion String
+  model         String?
+  inputSummary  String?  @db.Text
+  retrievedSources Json?
+  sourceIds     String[]
+  response      String?  @db.Text
+  confidence    Float?
+  safetyFlags   String[]
+  latencyMs     Int?
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([intakeId])
+  @@index([questionId])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// AI LEGAL Q&A KNOWLEDGE LIBRARY — New models (Spec §§3, 7, 10, 12, 20, 43, 45, 46, 50)
+// ============================================================================
+
+// ----- Spec §20: Citations -----
+// Every material legal proposition should be traceable to a legal source.
+
+model AnswerCitation {
+  id              String   @id @default(cuid())
+  answerId        String
+  sourceId        String?                       // Spec §20: LegalSource reference
+  sectionId       String?                       // Spec §20: specific article/section
+  excerpt         String?  @db.Text              // Spec §22: cited text from source
+  proposition      String   @db.Text              // Spec §22: the legal claim being supported
+  jurisdictionId   String?
+  sourceVersion   String?                       // Spec §20
+  effectiveDate   DateTime?                      // Spec §20
+  isValidated     Boolean  @default(false)       // Spec §22
+  validationNotes String?  @db.Text              // Spec §22
+  createdAt        DateTime @default(now())
+
+  answer      LegalAnswer        @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  source      LegalSource?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  section     LegalSourceSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  jurisdiction Jurisdiction?      @relation("CitationJurisdiction", fields: [jurisdictionId], references: [id], onDelete: SetNull)
+
+  @@index([answerId])
+  @@index([sourceId])
+  @@index([sectionId])
+  @@index([isValidated])
+}
+
+// ----- Spec §3: Legal Topic (intermediate taxonomy) -----
+
+model LegalTopic {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameAr        String
+  nameEn        String
+  descriptionAr String?  @db.Text
+  descriptionEn String?  @db.Text
+  practiceAreaId String?
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  practiceArea  PracticeArea?   @relation("TopicPracticeArea", fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  questions     LegalQuestion[]  @relation("TopicQuestions")
+  issues        LegalIssue[]
+
+  @@index([practiceAreaId])
+  @@index([isActive])
+}
+
+// ----- Spec §9: Legal Issue (most granular taxonomy) -----
+
+model LegalIssue {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameAr        String
+  nameEn        String
+  descriptionAr String?  @db.Text
+  descriptionEn String?  @db.Text
+  topicId       String?
+  isActive      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  topic     LegalTopic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions LegalQuestion[] @relation("IssueQuestions")
+
+  @@index([topicId])
+  @@index([isActive])
+}
+
+// ----- Spec §10-12: Question Cluster -----
+
+model QuestionCluster {
+  id              String   @id @default(cuid())
+  name            String                          // e.g. "Early Lease Termination"
+  nameEn          String?
+  canonicalQuestionId String?  @unique            // primary canonical question
+  practiceAreaId  String?
+  jurisdictionId  String?
+  questionCount   Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  practiceArea       PracticeArea?  @relation("ClusterPracticeArea", fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  jurisdiction       Jurisdiction?  @relation("ClusterJurisdiction", fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  canonicalQuestion  LegalQuestion? @relation("ClusterCanonical", fields: [canonicalQuestionId], references: [id], onDelete: SetNull)
+  questions          LegalQuestion[] @relation("ClusterQuestions")
+
+  @@index([practiceAreaId])
+  @@index([jurisdictionId])
+}
+
+// ----- Spec §50: Answer Versioning -----
+
+model AnswerVersion {
+  id              String   @id @default(cuid())
+  answerId        String
+  versionNumber   Int
+  body            String   @db.Text
+  structuredAnswer Json?
+  qualityLevel    QualityLevel?
+  changedBy       String?            // user/lawyer/admin who made the change
+  changeReason    String?  @db.Text   // Spec §50
+  supersededAt    DateTime?
+  createdAt        DateTime @default(now())
+
+  answer   LegalAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@index([answerId])
+  @@index([versionNumber])
+}
+
+// ----- Spec §43: Knowledge Gap -----
+
+model KnowledgeGap {
+  id              String   @id @default(cuid())
+  searchQuery     String   @db.Text              // what users searched for
+  normalizedQuery String?  @db.Text
+  jurisdictionId  String?
+  practiceAreaId  String?
+  searchCount     Int      @default(1)       // how many times this was searched
+  lastSearchedAt  DateTime @default(now())
+ status           String   @default("open")  // open|drafting|covered
+  draftQuestionId String?  @unique                   // if a draft was created
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  jurisdiction Jurisdiction?  @relation("GapJurisdiction", fields: [jurisdictionId], references: [id], onDelete: SetNull)
+  practiceArea PracticeArea?  @relation("GapPracticeArea", fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  draftQuestion LegalQuestion? @relation("GapDraftQuestion", fields: [draftQuestionId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([searchCount(sort: Desc)])
+  @@index([jurisdictionId])
+  @@index([practiceAreaId])
+}
+
+// ----- Spec §45: Q&A Feedback -----
+
+model QAFeedback {
+  id          String   @id @default(cuid())
+  questionId  String
+  userId      String?
+  helpful     Boolean                           // true = Yes, false = No
+  missingInfo String?  @db.Text                   // Spec §45: optional free-text
+  createdAt    DateTime @default(now())
+
+  question LegalQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User?          @relation("QAFeedbackUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([questionId])
+  @@index([userId])
+  @@index([helpful])
+  @@unique([questionId, userId])
+}
+
+// ----- Spec §46: AI Content Generation Queue -----
+
+model QAGenerationJob {
+  id              String              @id @default(cuid())
+  sourceId        String?                              // Spec §46: legal source to generate from
+  sectionId       String?                              // specific section
+  topic           String?             @db.Text         // generated topic
+  proposedQuestion String?             @db.Text         // generated question
+  generatedAnswer  String?             @db.Text         // generated answer
+  status          GenerationJobStatus  @default(pending)
+  aiProvider      String?                              // Spec §49
+  aiModel         String?                              // Spec §49
+  promptVersion   String?                              // Spec §49
+  qualityLevel    QualityLevel?                         // Spec §29
+  reviewStatus    AnswerReviewStatus?                   // Spec §26
+  error           String?             @db.Text
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdById     String?                              // admin who triggered
+  reviewedById    String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  source      LegalSource?  @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  section     LegalSourceSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  createdBy   User?         @relation("JobCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  reviewedBy  User?         @relation("JobReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([sourceId])
+  @@index([createdById])
+  @@index([createdAt])
+}
+
+// ----- Spec §51: Change Impact Tracking -----
+
+model SourceChangeImpact {
+  id              String   @id @default(cuid())
+  sourceId        String
+  sectionId       String?                              // null = entire source changed
+  changeType      String                               // amendment|repeal|superseded
+  changeDescription String? @db.Text
+  affectedQuestionIds String[]                           // Q&A that need review
+  status           String   @default("pending_review") // pending_review|in_progress|resolved
+  resolvedById    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  source    LegalSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+
+// ============================================================================
+// M2 — Service + Procedure Layer (Decision §6, §10.2)
+// ============================================================================
+// The "missing middle" between Q&A and the lawyer marketplace. A user can
+// browse a service catalog, view what's included (procedure, required docs,
+// citations, price), and start a service matter.
+// ============================================================================
+
+// ----- M2 Enums -----
+
+enum ServiceCategory {
+  poa                    // Power of Attorney
+  contract_review
+  lease_drafting
+  legal_consultation
+  other
+}
+
+enum ServiceDeliveryMode {
+  fully_remote          // 100% online — no physical step
+  hybrid                // online + 1 in-person step (e.g., notary pickup — deferred)
+  in_person_required    // court appearance required — defer to post-M5
+  case_by_case          // admin must review before activation
+  unknown               // default for new services — BLOCKS ordering until set
+}
+
+enum ServiceStatus {
+  draft
+  active
+  deprecated
+  retired
+}
+
+enum ProcedureStatus {
+  draft
+  active
+  superseded
+  archived
+}
+
+// ----- M2 Models -----
+
+model Service {
+  id              String            @id @default(cuid())
+  slug            String            @unique  // "poa-drafting", "contract-review", etc.
+  nameAr          String
+  nameEn          String
+  descriptionAr   String?           @db.Text
+  descriptionEn   String?           @db.Text
+  category        ServiceCategory
+  practiceAreaId  String?                    // links to existing PracticeArea
+  jurisdictionId  String?                    // null = available in all jurisdictions
+  deliveryMode    ServiceDeliveryMode @default(unknown)
+  priceAed        Int               @default(0)  // fixed fee; 0 = "lawyer quotes" (deferred)
+  estimatedHours  Int?                       // expected turnaround
+  isActive        Boolean           @default(true)
+  sortOrder       Int               @default(0)
+  // Relations
+  requirements    ServiceRequirement[]
+  procedures      LegalProcedure[]
+  citations       ServiceSourceCitation[]
+  matters         LegalMatter[]
+  eligibilityRules ServiceEligibilityRule[]
+  eligibilityChecks EligibilityCheck[]
+  // Audit
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  practiceArea    PracticeArea?     @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  jurisdiction    Jurisdiction?     @relation(fields: [jurisdictionId], references: [id], onDelete: SetNull)
+
+  @@index([category])
+  @@index([isActive])
+  @@index([practiceAreaId])
+}
+
+model ServiceRequirement {
+  id              String   @id @default(cuid())
+  serviceId       String
+  documentNameAr  String                       // e.g., "هوية شخصية" (ID)
+  documentNameEn  String                       // e.g., "Personal ID"
+  descriptionAr   String?  @db.Text
+  descriptionEn   String?  @db.Text
+  isRequired      Boolean  @default(true)
+  acceptFormats   String[] @default(["pdf", "jpg", "png"])
+  maxFileSizeMb   Int      @default(10)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  service         Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId])
+}
+
+model LegalProcedure {
+  id              String           @id @default(cuid())
+  serviceId       String
+  version         Int              @default(1)
+  previousVersionId String?  @unique    // self-FK for version chain (points to prior version)
+  nameAr          String
+  nameEn          String
+  descriptionAr   String?          @db.Text
+  descriptionEn   String?          @db.Text
+  status          ProcedureStatus  @default(draft)
+  effectiveFrom   DateTime         @default(now())
+  effectiveTo     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  // Relations
+  service         Service          @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  previousVersion LegalProcedure?  @relation("ProcedureVersionChain", fields: [previousVersionId], references: [id])
+  nextVersion     LegalProcedure?  @relation("ProcedureVersionChain")  // opposite side of the chain
+  steps           ProcedureStep[]
+  workflows       MatterWorkflow[]
+
+  @@unique([serviceId, version])
+  @@index([serviceId])
+  @@index([status])
+}
+
+model ProcedureStep {
+  id              String         @id @default(cuid())
+  procedureId     String
+  sortOrder       Int            @default(0)
+  nameAr          String
+  nameEn          String
+  descriptionAr   String?        @db.Text
+  descriptionEn   String?        @db.Text
+  // What this step requires (all default false — M2 is display-only; M4 adds execution UI)
+  requiresDocumentUpload Boolean @default(false)
+  requiresSignature      Boolean @default(false)  // e-sign deferred to post-M5
+  requiresNotary          Boolean @default(false)  // e-notary deferred to post-M5
+  requiresExternalSystem  Boolean @default(false)  // external integrations deferred
+  externalSystem          String?                     // e.g., "uae_e_notary", "court_efiling"
+  estimatedHours          Int?                       // expected time for this step
+  // Relations
+  procedure       LegalProcedure @relation(fields: [procedureId], references: [id], onDelete: Cascade)
+  citations       ServiceSourceCitation[]
+  matterSteps     MatterStep[]
+
+  @@index([procedureId])
+  @@index([sortOrder])
+}
+
+model ServiceSourceCitation {
+  id              String   @id @default(cuid())
+  serviceId       String?       // optional — citation may be on a step, not the service
+  procedureStepId String?
+  legalSourceId   String?       // FK to LegalSource (per Decision C-1 reversal — Option B accepted)
+  corpusId         String?       // FK to LegalCorpus (the actively-used source table for RAG)
+  articleLabel    String?       // human-readable: "Article 32 — Labor Law"
+  contextAr       String?  @db.Text  // why this citation matters here
+  contextEn       String?  @db.Text
+  createdAt       DateTime @default(now())
+  service         Service?      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  procedureStep   ProcedureStep? @relation(fields: [procedureStepId], references: [id], onDelete: Cascade)
+  legalSource     LegalSource?  @relation(fields: [legalSourceId], references: [id], onDelete: SetNull)
+  corpus          LegalCorpus?  @relation(fields: [corpusId], references: [id], onDelete: SetNull)
+
+  @@index([serviceId])
+  @@index([procedureStepId])
+  @@index([corpusId])
+  @@index([legalSourceId])
+}
+
+
+// ============================================================================
+// M3 — Remote Eligibility Layer (Decision §8)
+// ============================================================================
+// Rule-based eligibility per service. NEVER LLM-generated — every rule is a
+// structured row in ServiceEligibilityRule. The LLM may explain WHY a user is
+// eligible/ineligible, but the eligibility DECISION is always rule-based.
+// ============================================================================
+
+enum EligibilityKind {
+  jurisdiction            // user must be in a specific jurisdiction
+  age                     // user must be >= N years
+  residency              // user must be a resident of country X
+  document_possession    // user must hold a specific document type
+  prior_step_done        // a previous workflow step must be completed
+  payment_received       // payment for this service must be received
+  custom_rule            // evaluated by an admin-configured expression
+}
+
+enum EligibilityCheckResult {
+  eligible
+  ineligible
+  unknown
+}
+
+model ServiceEligibilityRule {
+  id              String         @id @default(cuid())
+  serviceId       String
+  kind            EligibilityKind
+  ruleKey         String                 // e.g., "min_age", "jurisdiction", "has_document:id"
+  ruleValue       String                 // e.g., "18", "AE", "true"
+  descriptionAr   String?        @db.Text
+  descriptionEn   String?        @db.Text
+  isActive        Boolean        @default(true)
+  sortOrder       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  service         Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId])
+  @@index([kind])
+  @@index([isActive])
+}
+
+model EligibilityCheck {
+  id              String                 @id @default(cuid())
+  serviceId       String
+  userId          String
+  matterId        String?                // nullable — for pre-matter eligibility checks
+  eligible        EligibilityCheckResult @default(unknown)
+  checkedRules    Json                   // array of { ruleKey, ruleValue, passed, actualValue }
+  missingRequirements String[]           @default([])  // human-readable list of what's missing (Arabic)
+  evaluatedAt     DateTime               @default(now())
+  service         Service                @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId])
+  @@index([userId])
+  @@index([matterId])
+}
+
+
+// ============================================================================
+// M4 — Matter Workflow Layer (Decision §7, §11)
+// ============================================================================
+// Per-matter execution state. When a matter is created with a serviceId, a
+// MatterWorkflow is auto-instantiated from the service's active
+// LegalProcedure. Each step tracks its own status (pending/in_progress/
+// completed/blocked/skipped/failed). Tasks are checklist items within a step.
+// ============================================================================
+
+enum MatterStepStatus {
+  pending
+  in_progress
+  blocked
+  completed
+  skipped
+  failed
+}
+
+model MatterWorkflow {
+  id              String           @id @default(cuid())
+  matterId        String           @unique
+  procedureId     String?               // the LegalProcedure template this was instantiated from
+  currentStepId   String?               // FK to MatterStep currently in progress
+  status          MatterStepStatus @default(pending)
+  startedAt       DateTime         @default(now())
+  completedAt     DateTime?
+  updatedAt       DateTime         @updatedAt
+
+  matter          LegalMatter      @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  procedure       LegalProcedure?  @relation(fields: [procedureId], references: [id], onDelete: SetNull)
+  currentStep     MatterStep?      @relation("WorkflowCurrentStep", fields: [currentStepId], references: [id])
+  steps           MatterStep[]
+
+  @@index([matterId])
+  @@index([status])
+}
+
+model MatterStep {
+  id              String           @id @default(cuid())
+  workflowId      String
+  procedureStepId String?               // the ProcedureStep template this was instantiated from
+  sortOrder       Int              @default(0)
+  nameAr          String
+  nameEn          String
+  status          MatterStepStatus @default(pending)
+  assignedToUserId String?              // lawyer or admin user id
+  startedAt       DateTime?
+  completedAt     DateTime?
+  blockedReason   String?          @db.Text
+  notesAr         String?          @db.Text
+  notesEn         String?          @db.Text
+  metadata        Json?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  workflow        MatterWorkflow   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  procedureStep   ProcedureStep?  @relation(fields: [procedureStepId], references: [id], onDelete: SetNull)
+  tasks           MatterTask[]
+  workflowsAsCurrent MatterWorkflow[] @relation("WorkflowCurrentStep")
+
+  @@index([workflowId])
+  @@index([status])
+}
+
+model MatterTask {
+  id              String   @id @default(cuid())
+  stepId          String
+  nameAr          String
+  nameEn          String
+  done            Boolean  @default(false)
+  doneAt          DateTime?
+  doneById        String?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  step            MatterStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@index([stepId])
+}
+
+// ============================================================================
+// M5 — Contract Generation Layer (Legal Forms Generator)
+// ============================================================================
+// Smart contract drafting system for UAE legal forms.
+// Uses rule-based templates + structured fields + AI-assisted clause selection.
+// Supports risk classification and lawyer review workflow.
+// ============================================================================
+
+enum ContractRiskLevel {
+  low
+  medium
+  high
+}
+
+enum GeneratedContractStatus {
+  draft
+  under_review
+  approved
+  signed
+  expired
+  voided
+}
+
+model ContractTemplate {
+  id            String           @id @default(cuid())
+  slug          String           @unique
+  nameAr        String
+  nameEn        String
+  descriptionAr String           @db.Text
+  descriptionEn String           @db.Text
+  category      String           // rental, employment, contracting, services, loan, nda
+  riskLevel     ContractRiskLevel @default(medium)
+  icon          String           @default("FileText") // lucide icon name
+  version       String           @default("1.0")
+  isActive      Boolean          @default(true)
+  sortOrder     Int              @default(0)
+  legalBasisAr  String?          @db.Text  // reference to UAE law
+  legalBasisEn  String?          @db.Text
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  fields    ContractField[]
+  contracts GeneratedContract[]
+
+  @@index([category])
+  @@index([isActive])
+  @@index([riskLevel])
+}
+
+model ContractField {
+  id              String           @id @default(cuid())
+  templateId      String
+  slug            String           // unique within template
+  labelAr         String
+  labelEn         String
+  helpTextAr      String?          @db.Text   // "لماذا نسأل؟"
+  helpTextEn      String?          @db.Text
+  fieldType       String           // text, textarea, select, number, date, boolean, multiselect
+  options         Json?            // for select/multiselect: [{value, labelAr, labelEn}]
+  isRequired      Boolean          @default(true)
+  defaultValue    String?          @db.Text
+  validationRule  String?          // e.g. "positive_number", "uae_phone", "date_future"
+  validationMsgAr String?          @db.Text
+  validationMsgEn String?          @db.Text
+  stepNumber      Int              @default(1)  // groups fields into wizard steps
+  sortOrder       Int              @default(0)
+  dependsOn       String?          // slug of another field — show only if that field has a value
+  dependsOnValue  String?          // show only if parent field === this value
+  conditionalClause Json?          // clause text to include if this field is set
+
+  template ContractTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, slug])
+  @@index([templateId])
+  @@index([stepNumber])
+}
+
+model GeneratedContract {
+  id              String                  @id @default(cuid())
+  contractNumber  String                  @unique   // human-readable: CT-2026-0001
+  templateId      String
+  userId          String?
+  status          GeneratedContractStatus @default(draft)
+  answersJson     Json                              // {fieldSlug: value, ...}
+  generatedHtml   String                  @db.Text   // the rendered contract HTML
+  riskLevel       ContractRiskLevel      @default(medium)
+  riskFactors     Json?                             // array of strings explaining risk
+  lawyerReviewRecommended Boolean               @default(false)
+  reviewedByUserId String?
+  reviewedAt      DateTime?
+  reviewNotes     String?                 @db.Text
+  version         Int                     @default(1)
+  parentContractId String?                // for versioning
+  expiresAt       DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  template   ContractTemplate @relation(fields: [templateId], references: [id])
+  user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reviewedBy User?            @relation("ContractReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  parent    GeneratedContract? @relation("ContractVersion", fields: [parentContractId], references: [id])
+  children  GeneratedContract[] @relation("ContractVersion")
+
+  @@index([templateId])
+  @@index([userId])
+  @@index([status])
+  @@index([contractNumber])
+  @@index([createdAt])
+}
+
+// ===== Lawyer Documents Valet Module =====
+
+model Workspace {
+  id             String            @id @default(cuid())
+  name           String
+  nameEn         String?
+  logoUrl        String?
+  headerText     String?
+  footerText     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  members        WorkspaceMember[]
+  cases          ValetCase[]
+  templates      ValetLegalTemplate[]
+  auditLogs      ValetAuditLog[]
+  billingRecords ValetBillingRecord[]
+}
+
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  // F8/F21: one membership row per user — every workspace is personal. The
+  // DB-level unique index makes the concurrent-first-login duplicate
+  // workspace race impossible (ensureWorkspace catches P2002 and re-reads).
+  userId      String   @unique
+  role        String   @default("LAWYER")
+  joinedAt    DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model ValetCase {
+  id                String   @id @default(cuid())
+  workspaceId       String
+  internalNumber    String
+  courtCaseNumber   String?
+  caseType          String   @default("أخرى")
+  courtName         String?
+  courtLevel        String?
+  emirate       String?
+  judgeName         String?
+  clientName        String
+  clientRole        String?
+  clientIdNumber    String?
+  clientContact     String?
+  opponents         String?
+  responsibleLawyer String?
+  poaNumber         String?
+  poaDate           DateTime?
+  subject           String?
+  claimAmount       Float?
+  claimCurrency     String   @default("AED")
+  openedAt          DateTime @default(now())
+  nextHearingDate   DateTime?
+  legalDeadline     DateTime?
+  status            String   @default("جديدة")
+  riskLevel         String   @default("منخفضة")
+  notes             String?
+  tags              String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parties           CaseParty[]
+  documents         ValetDocument[]
+  attachments       ValetAttachment[]
+  hearings          Hearing[]
+  deadlines         Deadline[]
+  tasks             ValetTask[]
+  auditLogs         ValetAuditLog[]
+
+  @@index([workspaceId])
+  @@index([status])
+  @@index([caseType])
+  @@index([clientName])
+}
+
+model CaseParty {
+  id       String   @id @default(cuid())
+  caseId   String
+  name     String
+  role     String
+  type     String?
+  idNumber String?
+  contact  String?
+  notes    String?
+  case     ValetCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+}
+
+model ValetLegalTemplate {
+  id              String          @id @default(cuid())
+  workspaceId     String?
+  name            String
+  nameEn          String?
+  description     String?
+  category        String
+  subCategory     String?
+  riskLevel       String   @default("منخفضة")
+  status          String   @default("منشور")
+  source          String?
+  version         Int      @default(1)
+  headerTemplate  String?
+  bodyTemplate    String
+  footerTemplate  String?
+  disclaimer      String?
+  reviewNotes     String?
+  usageCount      Int      @default(0)
+  lastUsedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  workspace       Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  fields          TemplateField[]
+  documentVersions DocumentVersion[]
+  documents       ValetDocument[]
+
+  @@index([workspaceId])
+  @@index([category])
+  @@index([status])
+}
+
+model TemplateField {
+  id           String             @id @default(cuid())
+  templateId   String
+  label        String
+  labelEn      String?
+  fieldType    String
+  placeholder  String?
+  defaultValue String?
+  options      String?
+  validation   String?
+  conditionalOn String?
+  sortOrder    Int                @default(0)
+  isRequired   Boolean            @default(false)
+  template     ValetLegalTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+}
+
+model ValetDocument {
+  id              String           @id @default(cuid())
+  caseId          String?
+  templateId      String?
+  workspaceId     String
+  title           String
+  docType         String?
+  status          String   @default("مسودة")
+  content         String?
+  riskLevel       String?
+  confidentiality  String   @default("عادي")
+  keywords        String?
+  currentVersion  Int      @default(1)
+  approvedById    String?
+  approvedAt      DateTime?
+  exportedAt      DateTime?
+  exportedFormat  String?
+  filedAt         DateTime?
+  draftDisclaimer String   @default("مسودة للمراجعة القانونية – لا تصلح للتقديم قبل اعتماد المحامي")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  case            ValetCase?          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  template        ValetLegalTemplate? @relation(fields: [templateId], references: [id])
+  versions        DocumentVersion[]
+  comments        DocumentComment[]
+  approvals       DocumentApproval[]
+
+  @@index([caseId])
+  @@index([workspaceId])
+  @@index([status])
+}
+
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  documentId  String
+  version     Int
+  content     String
+  changeNote  String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  document    ValetDocument     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  template    ValetLegalTemplate? @relation(fields: [templateId], references: [id])
+  templateId  String?
+
+  @@index([documentId])
+}
+
+model DocumentComment {
+  id         String   @id @default(cuid())
+  documentId String
+  authorId   String?
+  authorName String?
+  content    String
+  createdAt  DateTime @default(now())
+  document   ValetDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+}
+
+model DocumentApproval {
+  id          String   @id @default(cuid())
+  documentId  String
+  action      String
+  reviewerId  String?
+  reviewerName String?
+  comment     String?
+  version     Int?
+  createdAt   DateTime @default(now())
+  document    ValetDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+}
+
+model ValetAttachment {
+  id           String     @id @default(cuid())
+  caseId       String?
+  fileName     String
+  fileSize     Int?
+  fileType     String?
+  fileUrl      String?
+  uploadedById String?
+  createdAt    DateTime   @default(now())
+  case         ValetCase? @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+model Hearing {
+  id         String   @id @default(cuid())
+  caseId     String
+  date       DateTime
+  time       String?
+  location   String?
+  judgeName  String?
+  notes      String?
+  status     String   @default("مجدولة")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  case       ValetCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([date])
+}
+
+model Deadline {
+  id        String   @id @default(cuid())
+  caseId    String
+  title     String
+  dueDate   DateTime
+  isLegal   Boolean  @default(false)
+  isUrgent  Boolean  @default(false)
+  completed Boolean  @default(false)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  case      ValetCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([dueDate])
+}
+
+model ValetTask {
+  id          String    @id @default(cuid())
+  caseId      String?
+  title       String
+  description String?
+  assignedTo  String?
+  dueDate     DateTime?
+  completed   Boolean   @default(false)
+  priority    String    @default("متوسطة")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  case        ValetCase? @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+model ValetAuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String?
+  caseId      String?
+  documentId  String?
+  userId      String?
+  userName    String?
+  action      String
+  entity      String?
+  entityId    String?
+  details     String?
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  case        ValetCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([caseId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model ExportJob {
+  id          String    @id @default(cuid())
+  documentId  String?
+  caseId      String?
+  workspaceId String?
+  format      String
+  status      String    @default("قيد الانتظار")
+  options     String?
+  fileUrl     String?
+  fileSize    Int?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+}
+
+model ValetBillingRecord {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  plan          String   @default("أساسي")
+  amount        Float
+  currency      String   @default("AED")
+  billingCycle  String   @default("شهري")
+  status        String   @default("نشط")
+  startedAt     DateTime @default(now())
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model ValetNotification {
+  id        String   @id @default(cuid())
+  userId    String?
+  title     String
+  message   String
+  type      String   @default("معلومة")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Legal Agreements (Super Admin contracts control)
+//
+// Templates are produced/edited ONLY by Super Admins (contracts:manage).
+// A dispatch is a per-contract instance: fillable party variables (fields
+// JSON), an editable body snapshot while DRAFT, and signers with hashed
+// single-purpose signing tokens. The body + fields are FROZEN (SHA-256
+// contentHash) the moment the contract is sent; after both parties sign the
+// sealed PDF is immutable — later amendments happen only via an Annex
+// dispatch (kind=ANNEX, parentId → original), never by editing history.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum LegalAgreementKind {
+  CONTRACT
+  ANNEX
+}
+
+enum LegalAgreementStatus {
+  DRAFT
+  SENT
+  VIEWED
+  PARTIALLY_SIGNED
+  SIGNED
+  EXPIRED
+  REVOKED
+  DECLINED
+}
+
+enum LegalAgreementSignerStatus {
+  PENDING
+  SIGNED
+  DECLINED
+}
+
+enum LegalAgreementEventType {
+  CREATED
+  UPDATED
+  SENT
+  RESENT
+  VIEWED
+  OTP_REQUESTED
+  OTP_VERIFIED
+  SIGNED
+  DECLINED
+  EXPIRED
+  REVOKED
+  SIGNED_PDF_GENERATED
+  ANNEX_CREATED
+  EMAIL_FAILED
+}
+
+model LegalAgreementTemplate {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  titleAr     String
+  titleEn     String
+  categoryAr  String?
+  /// Contract body: JSON array of sections { headingAr, paragraphsAr[] }.
+  /// Editable by Super Admins; every dispatch keeps its own snapshot copy.
+  body        Json
+  version     Int      @default(1)
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dispatches LegalAgreementDispatch[]
+
+  @@index([isActive])
+}
+
+model LegalAgreementDispatch {
+  id               String               @id @default(cuid())
+  refNo            String               @unique
+  kind             LegalAgreementKind   @default(CONTRACT)
+  parentId         String?
+  titleAr          String
+  templateSlug     String
+  templateVersion  Int                  @default(1)
+  /// Fillable variables per contract: { "partyA.companyName": "…", … }
+  fields           Json
+  /// Body snapshot (sections). Copied from the template at creation,
+  /// editable ONLY while status = DRAFT, frozen at send time.
+  body             Json
+  status           LegalAgreementStatus @default(DRAFT)
+  /// SHA-256 over canonical {templateSlug, templateVersion, fields, body}
+  /// computed at send time. Null while DRAFT.
+  contentHash      String?
+  unsignedPdfPath  String?
+  unsignedPdfHash  String?
+  signedPdfPath    String?
+  signedPdfHash    String?
+  sentAt           DateTime?
+  viewedAt         DateTime?
+  completedAt      DateTime?
+  expiresAt        DateTime?
+  createdById      String
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  template LegalAgreementTemplate?       @relation(fields: [templateSlug], references: [slug], onDelete: SetNull)
+  parent   LegalAgreementDispatch?       @relation("LegalAgreementAnnexParent", fields: [parentId], references: [id], onDelete: SetNull)
+  annexes  LegalAgreementDispatch[]      @relation("LegalAgreementAnnexParent")
+  signers  LegalAgreementSigner[]
+  events   LegalAgreementEvent[]
+
+  @@index([status])
+  @@index([createdById])
+  @@index([parentId])
+  @@index([sentAt])
+}
+
+model LegalAgreementSigner {
+  id              String                     @id @default(cuid())
+  dispatchId      String
+  /// "partyA" | "partyB" — matches the template's party keys.
+  partyKey        String
+  labelAr         String
+  signerName      String
+  signerEmail     String
+  /// SHA-256(pepper + token). The plain token exists ONLY in the email link.
+  tokenHash       String?                    @unique
+  tokenExpiresAt  DateTime?
+  status          LegalAgreementSignerStatus @default(PENDING)
+  viewedAt        DateTime?
+  otpVerifiedAt   DateTime?
+  otpVerifiedIp   String?
+  signedAt        DateTime?
+  typedName       String?
+  signaturePath   String?
+  signatureHash   String?
+  signedIp        String?
+  signedUserAgent String?
+  declinedAt      DateTime?
+  declineReason   String?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  dispatch LegalAgreementDispatch  @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  events   LegalAgreementEvent[]
+
+  @@index([dispatchId])
+  @@index([signerEmail])
+}
+
+model LegalAgreementEvent {
+  id        String                  @id @default(cuid())
+  dispatchId String
+  signerId  String?
+  actorId   String?
+  /// ADMIN | SIGNER | SYSTEM
+  actorType String                  @default("SYSTEM")
+  type      LegalAgreementEventType
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime                @default(now())
+
+  dispatch LegalAgreementDispatch  @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  signer   LegalAgreementSigner?   @relation(fields: [signerId], references: [id], onDelete: SetNull)
+
+  @@index([dispatchId, createdAt])
+}

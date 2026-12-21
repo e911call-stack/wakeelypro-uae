@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["dxb1"],
+  "buildCommand": "sh scripts/vercel-build.sh",
+  "functions": {
+    "src/app/api/**/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/admin/bootstrap/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/admin/law/import/route.ts": {
+      "maxDuration": 300
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/admin/cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

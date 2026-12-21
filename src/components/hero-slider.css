@@ -1,0 +1,782 @@
+/* ------------------------------------------------------------------ */
+/* Hero slider — full-width Arabic RTL slider                           */
+/*                                                                      */
+/* Class names and behaviors follow the approved hero-slider concept:   */
+/*   .hero-slider-shell / .hero-slide   min-height 580px (760px mobile) */
+/*   .hero-visual                       absolute inset 0 full-bleed     */
+/*   .hero-slide-content                right-side 58% translucent panel */
+/*   .hero-case-grid                    absolute lower area inside panel */
+/* Cards: white bg, 19px radius, soft shadow, thin neutral border,      */
+/* pink border for the active card, large right-side icon tile.         */
+/* Logical CSS properties are used so the EN (LTR) layout mirrors.       */
+/* ------------------------------------------------------------------ */
+
+.hero-slider-shell {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 580px;
+  background: #f7f9fc;
+}
+
+.hero-slider-shell:focus-visible {
+  outline: 2px solid #154b80;
+  outline-offset: -2px;
+}
+
+/* ---- Slides (crossfade) ---- */
+
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  min-height: 580px;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 1;
+  transition:
+    opacity 0.7s ease,
+    visibility 0s linear 0.7s;
+}
+
+.hero-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  z-index: 2;
+  transition: opacity 0.7s ease;
+}
+
+/* ---- Full-bleed image ---- */
+
+.hero-visual {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.hero-visual img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+/* Soft cloudy navy tint toward the bottom for depth */
+.hero-visual::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(15, 59, 102, 0.24),
+    rgba(15, 59, 102, 0.06) 40%,
+    rgba(15, 59, 102, 0) 62%
+  );
+}
+
+/* Gentle Ken-Burns drift on the active slide (not the framed portrait) */
+.hero-slide.is-active .hero-visual > img {
+  animation: hero-visual-drift 7.5s ease-out forwards;
+}
+
+@keyframes hero-visual-drift {
+  from {
+    transform: scale(1.045);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* ---- Content panel (58%, reading-start side) ---- */
+
+.hero-slide-content {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 58%;
+  max-width: 940px;
+  padding: 42px clamp(22px, 3.4vw, 48px) 90px;
+  text-align: start;
+}
+
+/* Cloudy gradient: opaque at the reading-start edge, fading into the image */
+[dir="rtl"] .hero-slide-content {
+  background:
+    linear-gradient(to top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 34%),
+    linear-gradient(
+      to left,
+      rgba(247, 249, 252, 0.98) 0%,
+      rgba(241, 246, 252, 0.94) 52%,
+      rgba(234, 242, 250, 0.62) 80%,
+      rgba(234, 242, 250, 0.18) 96%,
+      rgba(234, 242, 250, 0) 100%
+    );
+}
+
+[dir="ltr"] .hero-slide-content {
+  background:
+    linear-gradient(to top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 34%),
+    linear-gradient(
+      to right,
+      rgba(247, 249, 252, 0.98) 0%,
+      rgba(241, 246, 252, 0.94) 52%,
+      rgba(234, 242, 250, 0.62) 80%,
+      rgba(234, 242, 250, 0.18) 96%,
+      rgba(234, 242, 250, 0) 100%
+    );
+}
+
+/* ---- Upper content ---- */
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #e6f8f4;
+  border: 1px solid #c2ede1;
+  color: #10594a;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.hero-eyebrow i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #1a8c73;
+}
+
+.hero-title {
+  margin: 18px 0 0;
+  font-size: clamp(26px, 3.2vw, 40px);
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: #0f3b66;
+}
+
+.hero-title em {
+  font-style: normal;
+  color: #1a8c73;
+}
+
+.hero-subtitle {
+  margin: 12px 0 0;
+  max-width: 580px;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: #475868;
+}
+
+/* ---- CTA row ---- */
+
+.hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: 22px;
+}
+
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 26px;
+  border-radius: 999px;
+  background: #1a8c73;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 14px 30px -12px rgba(26, 140, 115, 0.55);
+  transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hero-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hero-btn:hover {
+  background: #13705c;
+  transform: translateY(-1px);
+}
+
+.hero-btn:focus-visible,
+.hero-link:focus-visible,
+.hero-case-card:focus-visible,
+.hero-dot:focus-visible,
+.hero-arrow:focus-visible {
+  outline: 2px solid #154b80;
+  outline-offset: 2px;
+}
+
+.hero-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #154b80;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.hero-link:hover {
+  border-bottom-color: #154b80;
+}
+
+/* ---- Dedicated lower area (question heading + cards) ---- */
+
+.hero-case-zone {
+  position: absolute;
+  inset-inline: clamp(20px, 2.6vw, 48px);
+  bottom: 50px;
+}
+
+.hero-case-heading {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f3b66;
+}
+
+/* ---- Case cards ---- */
+
+.hero-case-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.hero-case-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid #dbe3ed;
+  border-radius: 19px;
+  box-shadow: 0 14px 32px -16px rgba(15, 59, 102, 0.22);
+  text-decoration: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.hero-case-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 20px 40px -18px rgba(15, 59, 102, 0.3);
+}
+
+/* Pink border for the active (featured) card */
+.hero-case-card.active {
+  border: 1.5px solid #fda4af;
+  box-shadow:
+    0 0 0 4px rgba(244, 63, 94, 0.08),
+    0 16px 34px -16px rgba(244, 63, 94, 0.28);
+}
+
+/* Large reading-start icon tile (right side in RTL) — icon is first in
+   DOM order, so RTL flow places it at the right edge; LTR mirrors it. */
+.hero-case-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+
+.hero-case-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.hero-case-copy {
+  min-width: 0;
+  flex: 1;
+  display: block;
+}
+
+.hero-case-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.hero-case-title-row strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f3b66;
+  line-height: 1.4;
+}
+
+/* Colored category / urgency badge */
+.hero-case-chip {
+  font-style: normal;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.hero-case-copy small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #5e7388;
+}
+
+.hero-case-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #154b80;
+}
+
+.hero-case-action svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+}
+
+.hero-case-card:hover .hero-case-action svg {
+  transform: translateX(-3px);
+}
+
+[dir="ltr"] .hero-case-card:hover .hero-case-action svg {
+  transform: translateX(3px);
+}
+
+/* ---- Card tones ---- */
+
+.tone-rose { background: #fff1f2; color: #be123c; }
+.tone-amber { background: #fffbeb; color: #b45309; }
+.tone-sky { background: #f0f9ff; color: #0369a1; }
+.tone-violet { background: #f5f3ff; color: #6d28d9; }
+.tone-emerald { background: #ecfdf5; color: #047857; }
+.tone-teal { background: #e6f8f4; color: #13705c; }
+
+.chip-rose { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+.chip-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.chip-sky { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+.chip-violet { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+.chip-emerald { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.chip-teal { background: #e6f8f4; color: #13705c; border: 1px solid #c2ede1; }
+
+/* ---- Attorney profile slide (Sejal design) ----
+   Cream panel with the text on the left and the real portrait on a navy
+   panel on the right, in both languages. Physical left/right are used on
+   purpose so the layout matches the approved design. */
+
+.hero-slide--attorney {
+  background: #faf6ec;
+}
+
+.hero-attorney {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  direction: ltr;
+}
+
+.hero-attorney-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 40px clamp(28px, 4vw, 64px) 84px;
+  color: #1d2a3a;
+  text-align: start;
+  background: radial-gradient(60% 70% at 0% 0%, #fffdf6 0%, #faf6ec 70%);
+}
+
+.hero-attorney-brand {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  color: #b8923c;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.hero-attorney-brand svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+}
+
+.hero-attorney-brand span {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1;
+}
+
+.hero-attorney-brand small {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+}
+
+.hero-attorney-kicker {
+  margin: 22px 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 22px;
+  font-style: italic;
+  color: #1d4f86;
+}
+
+.hero-attorney-name {
+  margin: 4px 0 0;
+  font-size: clamp(28px, 3.4vw, 44px);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #0f3b66;
+}
+
+.hero-attorney-rule {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 1px;
+  margin: 16px 0 14px;
+  background: linear-gradient(90deg, #d8b66a, rgba(216, 182, 106, 0.15));
+}
+
+.hero-attorney-points {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 560px;
+}
+
+.hero-attorney-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: #2b3a4c;
+}
+
+.hero-attorney-points i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 0.6em;
+  transform: rotate(45deg);
+  background: #d8b66a;
+  border-radius: 1px;
+}
+
+.hero-attorney-copy .hero-cta-row {
+  margin-top: 22px;
+}
+
+.hero-attorney-copy .hero-btn {
+  text-decoration: none;
+  color: #fff;
+}
+
+.hero-attorney-note {
+  margin: 18px 0 0;
+  max-width: 520px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #5e6b7a;
+}
+
+/* Portrait side: navy panel with a diagonal edge and a gold-framed photo. */
+.hero-attorney-photo {
+  position: relative;
+  min-width: 0;
+  background: linear-gradient(160deg, #0f3b66 0%, #154b80 60%, #1f5d99 100%);
+  clip-path: polygon(14% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.hero-attorney-img {
+  object-fit: cover;
+  object-position: center top;
+  inset: 40px 9% 64px auto !important;
+  width: 76% !important;
+  height: auto !important;
+  border: 3px solid #d8b66a;
+  border-radius: 18px;
+  box-shadow: 0 30px 60px -24px rgba(3, 13, 24, 0.7);
+}
+
+.hero-slide.is-active .hero-attorney-copy > * {
+  animation: hero-attorney-in 0.7s ease both;
+}
+
+.hero-slide.is-active .hero-attorney-copy > *:nth-child(2) { animation-delay: 0.05s; }
+.hero-slide.is-active .hero-attorney-copy > *:nth-child(3) { animation-delay: 0.1s; }
+.hero-slide.is-active .hero-attorney-copy > *:nth-child(4) { animation-delay: 0.15s; }
+.hero-slide.is-active .hero-attorney-copy > *:nth-child(5) { animation-delay: 0.2s; }
+.hero-slide.is-active .hero-attorney-copy > *:nth-child(6) { animation-delay: 0.25s; }
+
+@keyframes hero-attorney-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---- Arrows ---- */
+
+.hero-slider-arrows {
+  position: absolute;
+  inset-inline-end: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 20;
+}
+
+/* While the attorney slide is active, the arrows sit in the strip below the
+   photo, clear of the portrait and the text. */
+@media (min-width: 721px) {
+  .hero-slider-shell:has(.hero-slide--attorney.is-active) .hero-slider-arrows {
+    top: auto;
+    bottom: 14px;
+    transform: none;
+    inset-inline-end: auto;
+    right: 22px;
+  }
+}
+
+.hero-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(219, 227, 237, 0.9);
+  color: #0f3b66;
+  box-shadow: 0 10px 26px -10px rgba(15, 59, 102, 0.4);
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.hero-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.hero-arrow:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+/* ---- Indicator dots ---- */
+
+.hero-slider-dots {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 7px;
+  z-index: 20;
+}
+
+.hero-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(15, 59, 102, 0.22);
+  border: none;
+  cursor: pointer;
+  transition: width 0.3s ease, background-color 0.3s ease;
+}
+
+.hero-dot.is-active {
+  width: 28px;
+  background: #f59e0b;
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide,
+  .hero-slide.is-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .hero-slide.is-active .hero-visual > img {
+    animation: none;
+  }
+
+  .hero-slide.is-active .hero-attorney-copy > * {
+    animation: none;
+  }
+
+  .hero-case-card,
+  .hero-btn,
+  .hero-arrow,
+  .hero-dot {
+    transition: none;
+  }
+}
+
+/* ---- Mobile (≤ 720px) ---- */
+
+@media (max-width: 720px) {
+  .hero-slider-shell,
+  .hero-slide {
+    min-height: 760px;
+  }
+
+  /* Vertical cloudy fade: image remains a full-slide background.
+     Tuned so the photo stays perceptible (not a flat wash) while the
+     top text band keeps its contrast. */
+  .hero-slide-content {
+    position: absolute;
+    width: 100%;
+    height: 78%;
+    padding: 20px;
+    background: linear-gradient(
+      to bottom,
+      rgba(247, 249, 252, 0.96) 0%,
+      rgba(247, 249, 252, 0.9) 40%,
+      rgba(241, 246, 252, 0.72) 62%,
+      rgba(234, 242, 250, 0.4) 82%,
+      rgba(234, 242, 250, 0.14) 100%
+    );
+  }
+
+  .hero-title {
+    font-size: 22px;
+  }
+
+  .hero-subtitle {
+    font-size: 13px;
+    margin-top: 8px;
+  }
+
+  .hero-cta-row {
+    margin-top: 16px;
+  }
+
+  .hero-btn {
+    padding: 10px 20px;
+    font-size: 13px;
+  }
+
+  /* The lower area becomes part of the stacked flow */
+  .hero-case-zone {
+    position: static;
+    margin-top: 16px;
+  }
+
+  .hero-case-heading {
+    font-size: 14.5px;
+  }
+
+  .hero-case-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .hero-case-card {
+    padding: 13px 14px;
+    gap: 12px;
+    border-radius: 16px;
+  }
+
+  .hero-case-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .hero-case-title-row strong {
+    font-size: 14px;
+  }
+
+  .hero-case-copy small {
+    font-size: 12px;
+  }
+
+  /* Attorney slide on mobile: photo panel on top, text below. */
+  .hero-attorney {
+    grid-template-columns: 1fr;
+    grid-template-rows: 230px 1fr;
+  }
+
+  .hero-attorney-photo {
+    order: -1;
+    clip-path: none;
+  }
+
+  .hero-attorney-img {
+    inset: 18px 22% 0 auto !important;
+    width: 56% !important;
+    height: auto !important;
+    max-height: 100%;
+  }
+
+  .hero-attorney-copy {
+    padding: 18px 20px 72px;
+    justify-content: flex-start;
+  }
+
+  .hero-attorney-brand span {
+    font-size: 20px;
+  }
+
+  .hero-attorney-name {
+    font-size: 24px;
+  }
+
+  .hero-attorney-points li {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .hero-attorney-note {
+    font-size: 11.5px;
+  }
+
+  /* Arrows move to the bottom corner; dots stay centered */
+  .hero-slider-arrows {
+    top: auto;
+    bottom: 12px;
+    transform: none;
+    inset-inline-end: 12px;
+    gap: 8px;
+  }
+
+  .hero-arrow {
+    width: 38px;
+    height: 38px;
+    background: rgba(255, 255, 255, 0.82);
+  }
+
+  .hero-arrow svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .hero-slider-dots {
+    bottom: 22px;
+  }
+}
