@@ -110,3 +110,10 @@ describe("splitLawText: Arabic ordinal headings (decree preambles)", () => {
     expect(r.articles.map((a) => a.articleNumber)).toEqual(["1"]);
   });
 });
+
+describe("splitLawText: invisible directional marks", () => {
+  it("still recognises headings with a right-to-left mark in front", () => {
+    const r = splitLawText("\u200Fالمادة (140)\nنص الأولى.\n\u200Fالمادة (141)\nنص الثانية.");
+    expect(r.articles.map((a) => a.articleNumber)).toEqual(["140", "141"]);
+  });
+});

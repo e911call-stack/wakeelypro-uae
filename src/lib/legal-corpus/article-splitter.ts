@@ -30,6 +30,9 @@ export interface SplitResult {
 const ARABIC_INDIC = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_INDIC = "۰۱۲۳۴۵۶۷۸۹";
 
+/** Invisible bidi/format characters that break heading matches if left in place. */
+const INVISIBLE_MARKS = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
 /** Converts Arabic-Indic and Persian digits to ASCII. */
 export function normaliseDigits(s: string): string {
   let out = "";
@@ -111,7 +114,8 @@ export function splitLawText(text: string): SplitResult {
   let preambleLines = 0;
 
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    // Remove invisible directional marks that PDFs and OCR add around Arabic text.
+    const line = rawLine.replace(INVISIBLE_MARKS, "").trim();
     if (line === "") {
       if (current) current.body.push("");
       continue;
