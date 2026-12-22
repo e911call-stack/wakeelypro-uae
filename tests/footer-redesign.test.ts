@@ -33,7 +33,7 @@ describe("footer redesign: help-center layout from the approved screenshot", () 
 
   it("contact column has circular quick-action buttons, email row and made-in line", () => {
     expect(footer).toMatch(/rounded-full bg-brand-700/);
-    expect(footer).toMatch(/support@wakeelypro\.ae/);
+    expect(footer).toMatch(/wakeelypro@gmail\.com/);
     expect(footer).toMatch(/t\.footer\.madeIn/);
   });
 
