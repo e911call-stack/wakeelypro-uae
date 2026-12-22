@@ -254,9 +254,9 @@ describe("validateCorpusImportRow via parseCorpusImport", () => {
   });
 
   it("normalises a valid lawNumber to canonical number/year and rejects malformed ones", () => {
-    expect(parseOne({ lawNumber: "8/1996" }).data?.lawNumber).toBe("8/1996");
-    expect(parseOne({ lawNumber: "law 8 of 1996" }).data?.lawNumber).toBe("8/1996");
-    expect(parseOne({ lawNumber: "قانون رقم 8 لسنة 1996" }).data?.lawNumber).toBe("8/1996");
+    expect(parseOne({ lawNumber: "33/2021" }).data?.lawNumber).toBe("33/2021");
+    expect(parseOne({ lawNumber: "law 33 of 2021" }).data?.lawNumber).toBe("33/2021");
+    expect(parseOne({ lawNumber: "قانون رقم 33 لسنة 2021" }).data?.lawNumber).toBe("33/2021");
     expect(parseOne({}).data?.lawNumber).toBeNull();
     expect(parseOne({ lawNumber: "not-a-number" }).errors.join(" ")).toMatch(/lawNumber: must be in number\/year form/);
     expect(parseOne({ lawNumber: "1996" }).errors.join(" ")).toMatch(/lawNumber: must be in number\/year form/);
@@ -410,7 +410,7 @@ describe("runCorpusImport (real)", () => {
     const { db, calls } = makeFakeDb([existing], [existing.id]);
     const embedFn = vi.fn(okEmbed);
 
-    const parsed = parseCorpusImport(JSON.stringify([validRow({ lawNumber: "8/1996" })]), "json");
+    const parsed = parseCorpusImport(JSON.stringify([validRow({ lawNumber: "33/2021" })]), "json");
     const result = await runCorpusImport(parsed, db, { embedFn, sleep: noSleep, embedDelayMs: 0 });
 
     expect(result.updated).toBe(1);
