@@ -17,7 +17,7 @@ import {
   FileText,
 } from "lucide-react";
 
-const SUPPORT_EMAIL = "support@wakeelypro.ae";
+const SUPPORT_EMAIL = "wakeelypro@gmail.com";
 
 function ColumnTitle({ children }: { children: ReactNode }) {
   return (

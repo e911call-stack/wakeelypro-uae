@@ -83,8 +83,8 @@ export default async function MaintenancePage() {
           {isAr
             ? "شكراً لصبرك. إذا كانت لديك أسئلة عاجلة، تواصل مع"
             : "Thanks for your patience. If you have an urgent question, contact"}{" "}
-          <a href="mailto:support@wakeelypro.ae" className="font-semibold text-brand-600 hover:underline" dir="ltr">
-            support@wakeelypro.ae
+          <a href="mailto:wakeelypro@gmail.com" className="font-semibold text-brand-600 hover:underline" dir="ltr">
+            wakeelypro@gmail.com
           </a>
         </p>
 

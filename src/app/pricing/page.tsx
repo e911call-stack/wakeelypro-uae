@@ -72,7 +72,7 @@ export default async function PricingPage() {
           suffix={t("درهم / تقرير", "AED / report")}
           desc={t("تحليل مفصّل مع تقييم أوضح.", "Detailed analysis with clearer assessment.")}
           cta={t("تواصل معنا للشراء", "Contact us to buy")}
-          ctaHref="mailto:support@wakeelypro.ae"
+          ctaHref="mailto:wakeelypro@gmail.com"
           popular
           popularBadge={t("الأكثر شعبية", "Most popular")}
           features={[
@@ -94,7 +94,7 @@ export default async function PricingPage() {
           suffix={t("درهم / شهر", "AED / mo")}
           desc={t("للأشخاص الذين يحتاجون تحليلات متكررة.", "For people who need frequent analyses.")}
           cta={t("تواصل معنا للاشتراك", "Contact us to subscribe")}
-          ctaHref="mailto:support@wakeelypro.ae"
+          ctaHref="mailto:wakeelypro@gmail.com"
           features={[
             t("10 تحليلات في الشهر", "10 analyses per month"),
             t("تقديم طلبات للمحامين", "Submit requests to lawyers"),
@@ -226,7 +226,7 @@ export default async function PricingPage() {
           />
           <FaqItem
             q={t("هل يتجدد الاشتراك الشهري تلقائياً؟", "Does the monthly subscription renew automatically?")}
-            a={t("لا، ليس بعد. التجديد التلقائي والإلغاء من الحساب غير متاحين حالياً. للاشتراك أو الإلغاء تواصل معنا عبر support@wakeelypro.ae.", "Not yet. Automatic renewal and cancelling from your account are not available at the moment. To subscribe or cancel, contact support@wakeelypro.ae.")}
+            a={t("لا، ليس بعد. التجديد التلقائي والإلغاء من الحساب غير متاحين حالياً. للاشتراك أو الإلغاء تواصل معنا عبر wakeelypro@gmail.com.", "Not yet. Automatic renewal and cancelling from your account are not available at the moment. To subscribe or cancel, contact wakeelypro@gmail.com.")}
           />
           <FaqItem
             q={t("ما هي طرق الدفع المتاحة؟", "What payment methods are accepted?")}

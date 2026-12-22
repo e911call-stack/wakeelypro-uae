@@ -31,6 +31,21 @@ else
   fi
 fi
 
+# ONE-TIME corpus load. Runs only while the env var LOAD_CORPUS_ONCE=1 is set
+# in Vercel. Remove that variable after the deploy that loads the corpus.
+# Failures are reported but never fail the build.
+echo "=============================================="
+echo " STEP 1b: One-time corpus load (LOAD_CORPUS_ONCE)"
+echo "=============================================="
+if [ "$LOAD_CORPUS_ONCE" = "1" ]; then
+  echo "Loading UAE law corpus with embeddings..."
+  npx --yes tsx scripts/ingest-laws.ts || echo "!! CORPUS INGEST FAILED - see output above (build continues)"
+  echo "Running seed (admin, emirates, practice areas)..."
+  npx --yes tsx prisma/seed.ts || echo "!! SEED FAILED - see output above (build continues)"
+else
+  echo "Skipped (LOAD_CORPUS_ONCE is not set)."
+fi
+
 echo "=============================================="
 echo " STEP 2: Build the app (npm run build)"
 echo "=============================================="

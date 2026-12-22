@@ -54,7 +54,7 @@ describe("service request email", () => {
   });
 
   it("is sent to the team inbox", () => {
-    expect(SERVICE_REQUEST_INBOX).toBe("support@wakeelypro.ae");
+    expect(SERVICE_REQUEST_INBOX).toBe("wakeelypro@gmail.com");
   });
 });
 
