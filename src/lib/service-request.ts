@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 /** Where service requests are delivered. */
-export const SERVICE_REQUEST_INBOX = "support@wakeelypro.ae";
+export const SERVICE_REQUEST_INBOX = "wakeelypro@gmail.com";
 
 export const ServiceRequestSchema = z.object({
   serviceTitle: z.string().trim().min(2).max(200),

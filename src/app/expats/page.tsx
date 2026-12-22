@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     "أنجز معاملاتك القانونية في الإمارات وأنت في الخارج — بيع عقار، إصدار وكالة، حصر إرث، تأسيس شركة، وتصديق مستندات، عبر محامين إماراتيين مرخّصين.",
 };
 
-const SUPPORT_EMAIL = "sales@wakeelypro.ae";
+const SUPPORT_EMAIL = "wakeelypro@gmail.com";
 
 const CATEGORY_ICONS: Record<ExpatServiceCategory, typeof Building2> = {
   property: Building2,

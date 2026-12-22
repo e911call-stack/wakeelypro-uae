@@ -139,8 +139,8 @@ export default async function PrivacyPage() {
         <h2 className="text-xl font-bold text-ink-900">{t("8. التواصل معنا", "8. Contact Us")}</h2>
         <p>
           {t("لأي استفسار حول الخصوصية، تواصل معنا على", "For any privacy inquiries, contact us at")}{" "}
-          <a href="mailto:privacy@wakeelypro.ae" className="text-brand-700 hover:underline">
-            privacy@wakeelypro.ae
+          <a href="mailto:wakeelypro@gmail.com" className="text-brand-700 hover:underline">
+            wakeelypro@gmail.com
           </a>
         </p>
       </div>
