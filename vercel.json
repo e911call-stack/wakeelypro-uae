@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["dxb1"],
+  "regions": ["bom1"],
   "buildCommand": "sh scripts/vercel-build.sh",
   "functions": {
     "src/app/api/**/route.ts": {
