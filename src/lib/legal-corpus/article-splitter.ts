@@ -49,6 +49,27 @@ const AR_NUM = String.raw`(\d+(?:\s*(?:\/|-)\s*\d+)?(?:\s*مكرر(?:اً|ا)?)?
 const EN_HEADING = new RegExp(String.raw`^\s*article\s*\(?\s*${NUM}\s*\)?\s*(?:[-–—:.]\s*(.*))?$`, "i");
 const AR_HEADING = new RegExp(String.raw`^\s*المادة\s*\(?\s*${AR_NUM}\s*\)?\s*(?:[-–—:.]\s*(.*))?$`);
 
+/**
+ * Arabic ordinal article words used in decree preambles ("المادة الأولى").
+ * Keys are written without hamza/madda (see normaliseArabic) so that
+ * "الأولى" and "الاولى" both match.
+ */
+const AR_ORDINALS: Array<[string, number]> = [
+  ["الحادية عشرة", 11], ["الثانية عشرة", 12], ["الثالثة عشرة", 13], ["الرابعة عشرة", 14],
+  ["الخامسة عشرة", 15], ["السادسة عشرة", 16], ["السابعة عشرة", 17], ["الثامنة عشرة", 18],
+  ["التاسعة عشرة", 19], ["العشرون", 20],
+  ["الاولى", 1], ["الثانية", 2], ["الثالثة", 3], ["الرابعة", 4], ["الخامسة", 5],
+  ["السادسة", 6], ["السابعة", 7], ["الثامنة", 8], ["التاسعة", 9], ["العاشرة", 10],
+];
+const AR_ORDINAL_HEADING = new RegExp(
+  String.raw`^\s*المادة\s+(${AR_ORDINALS.map(([w]) => w).join("|")})\s*(?:[-–—:.]\s*(.*))?$`,
+);
+
+/** Removes hamza/madda from alef and tatweel so ordinal words match regardless of OCR spelling. */
+export function normaliseArabic(s: string): string {
+  return s.replace(/[أإآ]/g, "ا").replace(/ـ/g, "");
+}
+
 /** Canonical form: collapse spaces, "مكرر" → "bis", strip the parentheses. */
 function canonicalNumber(raw: string): string {
   return raw
@@ -67,6 +88,14 @@ function matchHeading(line: string): { number: string; title: string | null } | 
   const ar = normalised.match(AR_HEADING);
   if (ar) {
     return { number: canonicalNumber(ar[1]), title: ar[2]?.trim() || null };
+  }
+  const ord = normaliseArabic(normalised).match(AR_ORDINAL_HEADING);
+  if (ord) {
+    const word = ord[1];
+    const entry = AR_ORDINALS.find(([w]) => w === word);
+    if (entry) {
+      return { number: String(entry[1]), title: ord[2]?.trim() || null };
+    }
   }
   return null;
 }
