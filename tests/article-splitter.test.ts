@@ -87,3 +87,33 @@ describe("splitLawText: warnings", () => {
     expect(r.articles[0].content).toBe("Line one.\n\nLine two.");
   });
 });
+
+describe("splitLawText: Arabic ordinal headings (decree preambles)", () => {
+  it("maps ordinal words to numbers, with or without hamza", () => {
+    const text = [
+      "المادة الأولى",
+      "يُعمل بالقانون المرافق.",
+      "المادة الثانية",
+      "يُلغى كل حكم يخالف.",
+      "المادة الحادية عشرة",
+      "نص تجريبي.",
+      "المادة (1)",
+      "نص المادة الأولى من القانون.",
+    ].join("\n");
+    const r = splitLawText(text);
+    expect(r.articles.map((a) => a.articleNumber)).toEqual(["1", "2", "11", "1"]);
+    expect(r.articles[0].content).toBe("يُعمل بالقانون المرافق.");
+  });
+
+  it("does not treat an ordinal word in running text as a heading", () => {
+    const r = splitLawText("المادة الأولى\nنص.\nتطبق أحكام المادة الثانية من هذا القانون.");
+    expect(r.articles.map((a) => a.articleNumber)).toEqual(["1"]);
+  });
+});
+
+describe("splitLawText: invisible directional marks", () => {
+  it("still recognises headings with a right-to-left mark in front", () => {
+    const r = splitLawText("\u200Fالمادة (140)\nنص الأولى.\n\u200Fالمادة (141)\nنص الثانية.");
+    expect(r.articles.map((a) => a.articleNumber)).toEqual(["140", "141"]);
+  });
+});
