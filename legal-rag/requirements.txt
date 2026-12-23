@@ -1,0 +1,15 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+httpx>=0.28
+beautifulsoup4>=4.12
+lxml>=5.0
+pymupdf>=1.26
+pydantic>=2.10
+python-multipart>=0.0.20
+# ingestion pipeline (src/)
+requests>=2.32
+pandas>=2.2
+pyarrow>=15
+playwright>=1.44
+# optional/later stages: sentence-transformers (bge-m3 / e5 embeddings),
+# pytesseract + tesseract-ocr-ara binary (OCR), opencv-python (deskew)
