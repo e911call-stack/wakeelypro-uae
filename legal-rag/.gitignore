@@ -1,0 +1,30 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/downloads/
+.env
+.pytest_cache/
+# pipeline artifacts (regenerable: make pilot)
+data/site-export/
+data/manifest.parquet
+data/chunks.jsonl
+data/hf_chunks.jsonl
+data/index.db
+data/raw/
+data/text/
+reports/
+err.txt
+# Legacy Jordan pilot code/docs: kept locally, NOT part of wakeelypro-uae (UAE only)
+app/ingest/jordan.py
+src/crawl_lob.py
+src/crawl_moj.py
+src/build_corpus.py
+scripts/debug_*.py
+eval/questions.jsonl
+docs/
