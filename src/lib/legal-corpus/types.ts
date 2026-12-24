@@ -45,6 +45,12 @@ export interface Provision {
   sourceUrl: string | null;
   lastCheckedAt: string | null;
   updatedAt: string;
+  /**
+   * Human-verification flag from row metadata (`metadata.verified`):
+   * true = checked against the official text, false = explicitly NOT yet
+   * verified, null = no verification recorded (bulk/crawled rows).
+   */
+  verified: boolean | null;
 }
 
 export interface SearchResult {
@@ -63,6 +69,9 @@ export interface SearchResult {
   /** Hybrid score — similarity (vector) or text rank, 0..1. */
   score: number;
   sourceUrl: string | null;
+  effectiveFrom: string | null;
+  /** See Provision.verified. */
+  verified: boolean | null;
 }
 
 export interface CurrencyReport {
@@ -120,3 +129,5 @@ export const UAE_LAW_TOOL_NAMES = [
 ] as const;
 
 export type UaeLawToolName = (typeof UAE_LAW_TOOL_NAMES)[number];
+
+export type { JurisdictionCode } from "../admin/legal-corpus-shared";

@@ -156,8 +156,8 @@ describe("searchLegislation law-number matching", () => {
     expect(res.ok).toBe(true);
 
     const where = prismaMock.legalCorpus.findMany.mock.calls[0][0].where;
-    expect(where.OR).toContainEqual({ lawNumber: "33/2021" });
-    expect(where.OR).toContainEqual({ lawNameEn: { contains: "33/2021", mode: "insensitive" } });
+    expect(where.AND[0].OR).toContainEqual({ lawNumber: "33/2021" });
+    expect(where.AND[0].OR).toContainEqual({ lawNameEn: { contains: "33/2021", mode: "insensitive" } });
     if (res.ok) {
       expect(res.value[0]?.lawNumber).toBe("33/2021");
       expect(res.value[0]?.lawName).toBe(LABOUR_AR);
@@ -171,7 +171,7 @@ describe("searchLegislation law-number matching", () => {
       const res = await searchLegislation(q);
       expect(res.ok).toBe(true);
       const where = prismaMock.legalCorpus.findMany.mock.calls[0][0].where;
-      expect(where.OR).toContainEqual({ lawNumber: "33/2021" });
+      expect(where.AND[0].OR).toContainEqual({ lawNumber: "33/2021" });
     }
   });
 
@@ -180,7 +180,19 @@ describe("searchLegislation law-number matching", () => {
     const res = await searchLegislation("maternity leave");
     expect(res.ok).toBe(true);
     const where = prismaMock.legalCorpus.findMany.mock.calls[0][0].where;
-    expect(where.OR.some((c: Record<string, unknown>) => "lawNumber" in c)).toBe(false);
+    expect(where.AND[0].OR.some((c: Record<string, unknown>) => "lawNumber" in c)).toBe(false);
+  });
+
+  it("applies lawType and jurisdiction as AND filters, not OR-expansion", async () => {
+    // Regression: lawType used to sit inside the OR (expanding results) and
+    // jurisdiction was accepted but never applied to either search path.
+    prismaMock.legalCorpus.findMany.mockResolvedValue([]);
+    const res = await searchLegislation("annual leave", { lawType: "labor", jurisdictionCode: "AE-DU" });
+    expect(res.ok).toBe(true);
+    const where = prismaMock.legalCorpus.findMany.mock.calls[0][0].where;
+    expect(where.AND).toContainEqual({ lawType: "labor" });
+    expect(where.AND).toContainEqual({ jurisdictionCode: "AE-DU" });
+    expect(where.AND[0].OR.some((c: Record<string, unknown>) => "lawType" in c || "jurisdictionCode" in c)).toBe(false);
   });
 });
 
@@ -277,6 +289,51 @@ describe("validateCitation law-number resolution", () => {
     if (res.ok) {
       expect(res.value.exists).toBe(true);
       expect(res.value.lawName).toBe(LABOUR_AR);
+      // fullRow() has an effectiveFrom and no unverified flag → confirmed current.
+      expect(res.value.isCurrent).toBe(true);
+    }
+  });
+
+  it("matches the parenthesised bulk-export article form 'Article (29)'", async () => {
+    // Regression: bulk CSV rows store "Article (29)"; exact-match candidates
+    // used to be only bare/المادة N/Article N, forcing the contains fallback.
+    prismaMock.legalCorpus.findFirst.mockImplementation(async ({ where }: any) => {
+      if (
+        where.lawName?.equals === LABOUR_AR &&
+        where.articleNumber?.equals === "Article (29)"
+      ) {
+        return fullRow({ articleNumber: "Article (29)" });
+      }
+      return null;
+    });
+    const res = await getProvision(LABOUR_AR, "29");
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.value?.articleNumber).toBe("Article (29)");
+  });
+
+  it("reports an in_force row with no effective date / verified:false as found-but-unconfirmed", async () => {
+    // Regression: bulk rows defaulted to in_force with no dates and were
+    // reported as confirmed current ("Citation valid … is in force").
+    prismaMock.legalCorpus.findMany.mockResolvedValue([{ lawName: LABOUR_AR }]);
+    prismaMock.legalCorpus.findFirst.mockImplementation(async ({ where }: any) => {
+      if (where.lawNumber === "33/2021") return { lawName: LABOUR_AR };
+      if (
+        where.lawName?.equals === LABOUR_AR &&
+        where.articleNumber?.equals === "المادة 29"
+      ) {
+        return fullRow({ effectiveFrom: null, metadata: { verified: false } });
+      }
+      return null;
+    });
+    const res = await validateCitation("المادة 29 من قانون رقم 33 لسنة 2021");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.exists).toBe(true);
+      expect(res.value.isCurrent).toBe(false);
+      expect(res.value.warnings.join(" ")).toMatch(/verified: false/);
+      expect(res.value.warnings.join(" ")).toMatch(/No effective date is recorded/);
+      expect(res.value.messageEn).toMatch(/unconfirmed/);
+      expect(res.value.matchedProvision?.verified).toBe(false);
     }
   });
 });

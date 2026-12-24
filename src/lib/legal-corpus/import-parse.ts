@@ -14,20 +14,34 @@
  *   lawType (required), articleNumber (required — it is half of the upsert
  *   key), title, content (required),
  *   status (in_force|amended|repealed|superseded, defaults to in_force),
- *   effectiveFrom, amendedBy, supersededBy, sourceUrl.
+ *   effectiveFrom, amendedBy, supersededBy, sourceUrl,
+ *   jurisdictionCode (AE|AE-DU|AE-AZ|… — stamped on every row; falls back
+ *   to the import's defaultJurisdictionCode, then "AE"),
+ *   verified (true|false — human-verification flag stored in metadata;
+ *   empty = unknown).
+ *
+ * Duplicate (lawName, articleNumber) keys inside one file (common in
+ * gazette exports, where numbering restarts per instrument) are NOT
+ * dropped: later rows get a deterministic " #2"/" #3" article suffix and
+ * a warning, so every row stays importable and re-imports are stable.
  *
  * This module contains no legal text and loads nothing by itself; it only
  * turns a file the operator provides into validated rows (or row errors).
  */
 
-import { LAW_TYPES, CORPUS_STATUSES } from "../admin/legal-corpus-shared";
+import { LAW_TYPES, CORPUS_STATUSES, JURISDICTION_CODES, isJurisdictionCode } from "../admin/legal-corpus-shared";
 import type { LegalCorpusStatus, LawType } from "./types";
 import { extractLawNumber } from "./law-number";
 
 export type CorpusImportFormat = "csv" | "json";
 
-/** Safety caps for a single import file. Split larger corpora across files. */
-export const MAX_IMPORT_ROWS = 10_000;
+/**
+ * Safety caps for a single import file. Split larger corpora across files.
+ * Row cap raised 10k → 25k so the committed federal export (12,566 rows)
+ * imports in one CLI run; the admin HTTP route additionally caps the
+ * request body at 20M chars, so very large files should go through the CLI.
+ */
+export const MAX_IMPORT_ROWS = 25_000;
 export const MAX_IMPORT_CHARS = 20_000_000;
 
 /** Content bounds: a stub must not slip in, and one row must stay embeddable. */
@@ -53,6 +67,8 @@ export const IMPORT_COLUMNS = [
   "amendedBy",
   "supersededBy",
   "sourceUrl",
+  "jurisdictionCode",
+  "verified",
 ] as const;
 
 export type CorpusImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -73,6 +89,10 @@ export interface CorpusImportRowData {
   amendedBy: string | null;
   supersededBy: string | null;
   sourceUrl: string | null;
+  /** Jurisdiction stamped on the row (AE federal, AE-DU Dubai, AE-AZ Abu Dhabi, …). */
+  jurisdictionCode: string;
+  /** Human-verification flag (metadata.verified); null = unknown/not recorded. */
+  verified: boolean | null;
 }
 
 /** One input row: either validated `data` (errors empty) or errors explaining why not. */
@@ -81,6 +101,8 @@ export interface CorpusImportParsedRow {
   row: number;
   data: CorpusImportRowData | null;
   errors: string[];
+  /** Non-fatal notes (e.g. duplicate-key disambiguation); row still imports. */
+  warnings?: string[];
 }
 
 export interface ParseCorpusImportResult {
@@ -93,6 +115,8 @@ export interface ParseCorpusImportResult {
 export interface ParseCorpusImportOptions {
   maxRows?: number;
   maxChars?: number;
+  /** Jurisdiction stamped on rows that carry no jurisdictionCode column/value. */
+  defaultJurisdictionCode?: string;
 }
 
 /** Normalized identity of a provision for upsert/dedup: (lawName, articleNumber). */
@@ -178,7 +202,7 @@ function headerIndex(headers: string[]): Map<CorpusImportColumn, number> {
   return map;
 }
 
-function parseCsv(text: string, maxRows: number): ParseCorpusImportResult {
+function parseCsv(text: string, maxRows: number, defaultJurisdictionCode?: string): ParseCorpusImportResult {
   const { records, error } = parseCsvRecords(text);
   if (error) return { format: "csv", rows: [], fileErrors: [error] };
   if (records.length === 0) return { format: "csv", rows: [], fileErrors: ["CSV file is empty"] };
@@ -209,7 +233,7 @@ function parseCsv(text: string, maxRows: number): ParseCorpusImportResult {
       const idx = colIdx.get(col);
       raw[col] = idx === undefined ? undefined : rec[idx] ?? "";
     }
-    rows.push(validateCorpusImportRow(raw, rows.length + 1));
+    rows.push(validateCorpusImportRow(raw, rows.length + 1, { defaultJurisdictionCode }));
   });
   return { format: "csv", rows, fileErrors };
 }
@@ -218,7 +242,7 @@ function parseCsv(text: string, maxRows: number): ParseCorpusImportResult {
 // JSON parsing
 // ---------------------------------------------------------------------------
 
-function parseJson(text: string, maxRows: number): ParseCorpusImportResult {
+function parseJson(text: string, maxRows: number, defaultJurisdictionCode?: string): ParseCorpusImportResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
@@ -261,7 +285,7 @@ function parseJson(text: string, maxRows: number): ParseCorpusImportResult {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       return { row: i + 1, data: null, errors: ["row must be an object"] };
     }
-    return validateCorpusImportRow(item as Record<string, unknown>, i + 1);
+    return validateCorpusImportRow(item as Record<string, unknown>, i + 1, { defaultJurisdictionCode });
   });
   return { format: "json", rows, fileErrors: [] };
 }
@@ -296,6 +320,7 @@ function parseImportDate(value: string): Date | null | "invalid" {
 export function validateCorpusImportRow(
   raw: Record<string, unknown>,
   row: number,
+  opts: { defaultJurisdictionCode?: string } = {},
 ): CorpusImportParsedRow {
   const errors: string[] = [];
 
@@ -377,6 +402,34 @@ export function validateCorpusImportRow(
     }
   }
 
+  const jurisdictionRaw = fieldText(raw, "jurisdictionCode", errors).toUpperCase();
+  let jurisdictionCode: string = "AE";
+  const requestedJurisdiction = jurisdictionRaw || (opts.defaultJurisdictionCode ?? "").trim().toUpperCase();
+  if (requestedJurisdiction) {
+    if (!isJurisdictionCode(requestedJurisdiction)) {
+      errors.push(`jurisdictionCode: must be one of ${JURISDICTION_CODES.join(", ")}`);
+    } else {
+      jurisdictionCode = requestedJurisdiction;
+    }
+  }
+
+  let verified: boolean | null = null;
+  const verifiedRaw: unknown = raw.verified;
+  if (typeof verifiedRaw === "boolean") {
+    verified = verifiedRaw;
+  } else if (typeof verifiedRaw === "string") {
+    const v = verifiedRaw.trim().toLowerCase();
+    if (v === "true" || v === "1" || v === "yes") verified = true;
+    else if (v === "false" || v === "0" || v === "no") verified = false;
+    else if (v !== "") errors.push("verified: must be true or false");
+  } else if (typeof verifiedRaw === "number" && Number.isFinite(verifiedRaw)) {
+    if (verifiedRaw === 1) verified = true;
+    else if (verifiedRaw === 0) verified = false;
+    else errors.push("verified: must be true or false");
+  } else if (verifiedRaw !== undefined && verifiedRaw !== null) {
+    errors.push("verified: must be true or false");
+  }
+
   if (errors.length > 0 || !lawType) {
     return { row, data: null, errors };
   }
@@ -396,6 +449,8 @@ export function validateCorpusImportRow(
       amendedBy: amendedByRaw || null,
       supersededBy: supersededByRaw || null,
       sourceUrl,
+      jurisdictionCode,
+      verified,
     },
     errors: [],
   };
@@ -425,21 +480,56 @@ export function parseCorpusImport(
     };
   }
 
-  const result = format === "json" ? parseJson(text, maxRows) : parseCsv(text, maxRows);
+  const defaultJurisdictionCode = (opts.defaultJurisdictionCode ?? "").trim().toUpperCase() || undefined;
+  if (defaultJurisdictionCode && !isJurisdictionCode(defaultJurisdictionCode)) {
+    return {
+      format,
+      rows: [],
+      fileErrors: [`jurisdictionCode: must be one of ${JURISDICTION_CODES.join(", ")}`],
+    };
+  }
+
+  const result =
+    format === "json"
+      ? parseJson(text, maxRows, defaultJurisdictionCode)
+      : parseCsv(text, maxRows, defaultJurisdictionCode);
   if (result.fileErrors.length > 0) return result;
 
-  // Duplicate (lawName, articleNumber) keys inside one file: the first
-  // occurrence wins, later ones are row errors (never silent overwrites).
-  const seen = new Map<string, number>();
+  // Duplicate (lawName, articleNumber) keys inside one file (gazette
+  // exports restart numbering per instrument): keep every row by giving
+  // later occurrences a deterministic " #2"/" #3" suffix + a warning.
+  // First occurrence keeps the canonical key; suffixed keys are unique
+  // and stable across re-imports of the same file.
+  const firstRowByKey = new Map<string, number>();
+  const countByKey = new Map<string, number>();
+  const usedKeys = new Set<string>();
   for (const r of result.rows) {
     if (!r.data) continue;
     const key = corpusImportKey(r.data);
-    const first = seen.get(key);
-    if (first !== undefined) {
-      r.errors.push(`duplicate (lawName, articleNumber) — first defined at row ${first}`);
-    } else {
-      seen.set(key, r.row);
+    if (!usedKeys.has(key)) {
+      usedKeys.add(key);
+      firstRowByKey.set(key, r.row);
+      countByKey.set(key, 1);
+      continue;
     }
+    let n = (countByKey.get(key) ?? 1) + 1;
+    let candidate = `${r.data.articleNumber} #${n}`;
+    while (usedKeys.has(corpusImportKey({ lawName: r.data.lawName, articleNumber: candidate }))) {
+      n += 1;
+      candidate = `${r.data.articleNumber} #${n}`;
+    }
+    if (candidate.length > MAX_ARTICLE_NUMBER_CHARS) {
+      r.errors.push(
+        `duplicate (lawName, articleNumber) — first defined at row ${firstRowByKey.get(key)}; cannot disambiguate within ${MAX_ARTICLE_NUMBER_CHARS} characters`,
+      );
+      continue;
+    }
+    countByKey.set(key, n);
+    r.data = { ...r.data, articleNumber: candidate };
+    usedKeys.add(corpusImportKey(r.data));
+    (r.warnings ??= []).push(
+      `duplicate (lawName, articleNumber) — first defined at row ${firstRowByKey.get(key)}; disambiguated as "${candidate}"`,
+    );
   }
   return result;
 }

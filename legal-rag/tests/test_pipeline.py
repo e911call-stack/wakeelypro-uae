@@ -156,3 +156,23 @@ def test_tools_english_article_query(tmp_path):
     res = tools.search_laws("territory provision", filters={"country_code": "AE"}, conn=conn)
     assert res["results"]
     conn.close()
+
+
+def test_export_jurisdiction_and_unique_article():
+    """Site exporter: jurisdiction per group + gazette dup disambiguation."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "export_for_site", Path(__file__).resolve().parents[1] / "scripts" / "export_for_site.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.jurisdiction_code(None) == "AE"
+    assert mod.jurisdiction_code("Dubai") == "AE-DU"
+    assert mod.jurisdiction_code("Abu Dhabi") == "AE-AZ"
+    seen = {}
+    k1 = ("abudhabi", "Gazette 2019-e1", "Article (1)")
+    k2 = ("abudhabi", "Gazette 2019-e2", "Article (1)")
+    assert mod.unique_article_number(k1, "Article (1)", seen) == "Article (1)"
+    assert mod.unique_article_number(k1, "Article (1)", seen) == "Article (1) #2"
+    # Same label in a different law is NOT suffixed.
+    assert mod.unique_article_number(k2, "Article (1)", seen) == "Article (1)"
+    assert "jurisdictionCode" in mod.COLUMNS and "verified" in mod.COLUMNS

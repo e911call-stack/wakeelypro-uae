@@ -44,6 +44,7 @@ export interface ExistingCorpusRow {
   lawNameEn: string | null;
   lawNumber: string | null;
   lawType: string;
+  jurisdictionCode?: string | null;
   articleNumber: string | null;
   title: string | null;
   content: string;
@@ -167,6 +168,15 @@ function datesEqual(a: Date | null, b: Date | null): boolean {
   return a.getTime() === b.getTime();
 }
 
+/** Extract metadata.verified from a stored row (null = not recorded). */
+export function verifiedFromMetadata(metadata: unknown): boolean | null {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const v = (metadata as Record<string, unknown>).verified;
+    if (v === true || v === false) return v;
+  }
+  return null;
+}
+
 /** True when every imported field already matches the stored row. */
 export function isCorpusRowIdentical(
   existing: ExistingCorpusRow,
@@ -177,6 +187,8 @@ export function isCorpusRowIdentical(
     existing.lawNameEn === data.lawNameEn &&
     existing.lawNumber === data.lawNumber &&
     existing.lawType === data.lawType &&
+    (existing.jurisdictionCode ?? "AE") === data.jurisdictionCode &&
+    verifiedFromMetadata(existing.metadata) === data.verified &&
     existing.articleNumber === data.articleNumber &&
     existing.title === data.title &&
     existing.content === data.content &&
@@ -331,7 +343,12 @@ export async function runCorpusImport(
         status: p.data.status,
         action: p.action,
         existingId: p.existing?.id ?? null,
-        detail: p.action === "skip" ? "unchanged" : undefined,
+        detail: [
+          p.action === "skip" ? "unchanged" : undefined,
+          ...(p.parsedRow.warnings ?? []),
+        ]
+          .filter(Boolean)
+          .join("; ") || undefined,
       });
     }
     rowResults.sort((a, b) => a.row - b.row);
@@ -397,8 +414,14 @@ export async function runCorpusImport(
         existingId: p.existing?.id ?? null,
       };
 
+      const parseWarnings = p.parsedRow.warnings?.join("; ") || undefined;
+
       if (p.action === "skip") {
-        rowResults.push({ ...base, outcome: "skipped", detail: "unchanged" });
+        rowResults.push({
+          ...base,
+          outcome: "skipped",
+          detail: ["unchanged", parseWarnings].filter(Boolean).join("; "),
+        });
         continue;
       }
 
@@ -407,7 +430,12 @@ export async function runCorpusImport(
         let outcome: "added" | "updated";
         const writeData: CorpusWriteData = {
           ...p.data,
-          metadata: mergeMetadata(p.existing?.metadata, source, batchId, now()),
+          metadata: {
+            ...mergeMetadata(p.existing?.metadata, source, batchId, now()),
+            // An explicit verified flag in the file wins; null preserves any
+            // flag already recorded on the existing row.
+            ...(p.data.verified !== null ? { verified: p.data.verified } : {}),
+          },
         };
 
         if (p.action === "create") {
@@ -433,13 +461,14 @@ export async function runCorpusImport(
         }
 
         let embedded = false;
-        let detail: string | undefined;
+        let detail: string | undefined = parseWarnings;
         if (p.needsEmbed) {
           embedded = await doEmbed(targetId, p.data);
           if (!embedded) {
-            detail = opts.embedFn
+            const embedNote = opts.embedFn
               ? "saved without embedding (embedding failed — re-import to retry)"
               : "saved without embedding (embeddings not configured)";
+            detail = [parseWarnings, embedNote].filter(Boolean).join("; ");
           }
           if (embedDelayMs > 0) await sleep(embedDelayMs);
         }

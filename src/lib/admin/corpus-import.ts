@@ -47,6 +47,7 @@ export function createPrismaCorpusImportDb(): CorpusImportDb {
           lawNameEn: true,
           lawNumber: true,
           lawType: true,
+          jurisdictionCode: true,
           articleNumber: true,
           title: true,
           content: true,
@@ -79,6 +80,7 @@ export function createPrismaCorpusImportDb(): CorpusImportDb {
           lawNameEn: data.lawNameEn,
           lawNumber: data.lawNumber,
           lawType: data.lawType,
+          jurisdictionCode: data.jurisdictionCode,
           articleNumber: data.articleNumber,
           title: data.title,
           content: data.content,
@@ -102,6 +104,7 @@ export function createPrismaCorpusImportDb(): CorpusImportDb {
           lawNameEn: data.lawNameEn,
           lawNumber: data.lawNumber,
           lawType: data.lawType,
+          jurisdictionCode: data.jurisdictionCode,
           articleNumber: data.articleNumber,
           title: data.title,
           content: data.content,
@@ -149,6 +152,8 @@ export interface RunCorpusImportFromTextInput {
   dryRun: boolean;
   actorId: string;
   req?: Request;
+  /** Stamped on rows without a jurisdictionCode column/value (default "AE"). */
+  jurisdictionCode?: string;
 }
 
 export interface RunCorpusImportFromTextOutput {
@@ -167,6 +172,7 @@ export async function runCorpusImportFromText(
   const parsed = parseCorpusImport(
     input.text,
     typeof input.format === "string" ? input.format : null,
+    { defaultJurisdictionCode: input.jurisdictionCode },
   );
 
   if (parsed.fileErrors.length > 0) {
@@ -217,6 +223,7 @@ export async function runCorpusImportFromText(
       reasonCode: input.dryRun ? "corpus_bulk_import_dry_run" : "corpus_bulk_import",
       after: {
         format: parsed.format,
+        jurisdictionCode: input.jurisdictionCode ?? null,
         totalRows: result.totalRows,
         validRows: result.validRows,
         errorRows: result.errorRows,

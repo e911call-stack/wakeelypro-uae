@@ -15,6 +15,10 @@ const Schema = z.object({
   text: z.string().min(1).max(20_000_000),
   format: z.enum(["csv", "json"]).optional(),
   dryRun: z.boolean().optional(),
+  /** Stamped on rows without a jurisdictionCode column/value (default "AE"). */
+  jurisdictionCode: z
+    .enum(["AE", "AE-DU", "AE-AZ", "AE-SH", "AE-AJ", "AE-FU", "AE-RK", "AE-UQ"])
+    .optional(),
   /** Writes require this exact confirmation; anything else is a preview. */
   confirm: z.string().max(100).optional(),
 });
@@ -37,7 +41,8 @@ const Schema = z.object({
  * are skipped without spending embedding calls.
  *
  * Columns: lawName, lawNameEn, lawType, articleNumber, title, content,
- * status, effectiveFrom, amendedBy, supersededBy, sourceUrl.
+ * status, effectiveFrom, amendedBy, supersededBy, sourceUrl, and optional
+ * jurisdictionCode / verified (see import-parse.ts).
  */
 export async function POST(req: NextRequest) {
   try {
@@ -82,6 +87,7 @@ export async function POST(req: NextRequest) {
       dryRun,
       actorId: session.id,
       req,
+      jurisdictionCode: parsed.data.jurisdictionCode,
     });
 
     if (fileErrors.length > 0) {

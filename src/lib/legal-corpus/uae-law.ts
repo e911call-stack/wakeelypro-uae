@@ -24,7 +24,7 @@ import "server-only";
 
 import {prisma} from "@/lib/db";
 import type {LegalCorpusStatus, Provision, SearchResult, CurrencyReport, CitationValidation, LegalStance} from "./types";
-import {parseArticleNumber, statusWarnings, statusLabelAr, statusLabelEn} from "./pure";
+import {parseArticleNumber, statusWarnings, statusLabelAr, statusLabelEn, isCurrencyConfirmed} from "./pure";
 import {extractLawNumber} from "./law-number";
 import {LegalToolError, Result, okResult, errResult, errInvalidInput, errTimeout, errDatabaseUnavailable, errInternal} from "./errors";
 
@@ -55,6 +55,26 @@ function withTimeout<T>(p: Promise<T>, tool: string, ms = TOOL_TIMEOUT_MS): Prom
   });
 }
 
+/** metadata.verified → boolean|null (null = not recorded). */
+function metadataVerified(metadata: unknown): boolean | null {
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const v = (metadata as Record<string, unknown>).verified;
+    if (v === true || v === false) return v;
+  }
+  return null;
+}
+
+/** Article-number lookup candidates, incl. the parenthesised bulk-export form. */
+function articleCandidates(articleNumber: string | null): string[] {
+  if (!articleNumber) return [];
+  const bare = articleNumber.replace(/^(?:المادة|Article)\s*\(?\s*/i, "").replace(/\)\s*$/, "").trim();
+  const candidates = [articleNumber, `المادة ${articleNumber}`, `Article ${articleNumber}`];
+  if (/^\d/.test(bare)) {
+    candidates.push(`Article (${bare})`, `المادة (${bare})`, `المادة ${bare}`, `Article ${bare}`);
+  }
+  return [...new Set(candidates)];
+}
+
 /** Convert a Prisma LegalCorpus row to the normalised Provision shape. */
 function rowToProvision(r: {
   id: string;
@@ -74,6 +94,7 @@ function rowToProvision(r: {
   sourceUrl: string | null;
   lastCheckedAt: Date | null;
   updatedAt: Date;
+  metadata?: unknown;
 }): Provision {
   return {
     id: r.id,
@@ -93,6 +114,7 @@ function rowToProvision(r: {
     sourceUrl: r.sourceUrl,
     lastCheckedAt: r.lastCheckedAt ? r.lastCheckedAt.toISOString() : null,
     updatedAt: r.updatedAt.toISOString(),
+    verified: metadataVerified(r.metadata),
   };
 }
 
@@ -183,10 +205,11 @@ async function resolveLawNameByNumber(lawNumber: string, tool: string): Promise<
  */
 export async function searchLegislation(
   query: string,
-  opts: { limit?: number; lawType?: string; jurisdiction?: string } = {},
+  opts: { limit?: number; lawType?: string; jurisdiction?: string; jurisdictionCode?: string } = {},
 ): Promise<Result<SearchResult[]>> {
   const tool = "search_uae_legislation";
   const limit = Math.max(1, Math.min(opts.limit ?? 5, 20));
+  const jurisdiction = (opts.jurisdictionCode ?? opts.jurisdiction)?.trim().toUpperCase() || undefined;
 
   if (!query || query.trim().length < 2) {
     return errResult(errInvalidInput(tool, "Query must be at least 2 characters."));
@@ -198,7 +221,7 @@ export async function searchLegislation(
   //    starts that don't need it.
   try {
     const { matchLegalCorpus } = await import("@/lib/ai-gemini");
-    const vecMatches = await withTimeout(matchLegalCorpus(query, limit), tool);
+    const vecMatches = await withTimeout(matchLegalCorpus(query, limit, jurisdiction), tool);
     for (const m of vecMatches) {
       // Fetch the full row to get status + sourceUrl (matchLegalCorpus returns a subset).
       const row = await prisma.legalCorpus.findUnique({
@@ -209,8 +232,12 @@ export async function searchLegislation(
           lawNumber: true,
           status: true,
           sourceUrl: true,
+          effectiveFrom: true,
+          metadata: true,
         },
       });
+      // Defence in depth: never surface another jurisdiction's rows when scoped.
+      if (jurisdiction && row && (row.jurisdictionCode ?? "AE") !== jurisdiction) continue;
       results.set(m.id, {
         id: m.id,
         lawName: m.lawName,
@@ -224,6 +251,8 @@ export async function searchLegislation(
         status: (row?.status ?? "in_force") as LegalCorpusStatus,
         score: typeof m.similarity === "number" ? m.similarity : 0.5,
         sourceUrl: row?.sourceUrl ?? null,
+        effectiveFrom: row?.effectiveFrom ? row.effectiveFrom.toISOString() : null,
+        verified: metadataVerified(row?.metadata),
       });
     }
   } catch (e) {
@@ -245,21 +274,29 @@ export async function searchLegislation(
     const textRows = await withTimeout(
       prisma.legalCorpus.findMany({
         where: {
-          OR: [
-            { lawName: { contains: query, mode: "insensitive" } },
-            { lawNameEn: { contains: query, mode: "insensitive" } },
-            { title: { contains: query, mode: "insensitive" } },
-            { content: { contains: query, mode: "insensitive" } },
+          // Search terms are OR-matched; lawType/jurisdiction are AND filters
+          // (previously lawType sat inside the OR, expanding results instead
+          // of narrowing them, and jurisdiction was ignored entirely).
+          AND: [
+            {
+              OR: [
+                { lawName: { contains: query, mode: "insensitive" } },
+                { lawNameEn: { contains: query, mode: "insensitive" } },
+                { title: { contains: query, mode: "insensitive" } },
+                { content: { contains: query, mode: "insensitive" } },
+                // Official law number ("law 33 of 2021" / "قانون رقم 33 لسنة 2021" /
+                // "33/2021"): match the dedicated column, plus lawNameEn for rows
+                // seeded before the column existed ("… (Law 33/2021)").
+                ...(lawNumber
+                  ? [
+                      { lawNumber },
+                      { lawNameEn: { contains: lawNumber, mode: "insensitive" as const } },
+                    ]
+                  : []),
+              ],
+            },
             ...(opts.lawType ? [{ lawType: opts.lawType }] : []),
-            // Official law number ("law 33 of 2021" / "قانون رقم 33 لسنة 2021" /
-            // "33/2021"): match the dedicated column, plus lawNameEn for rows
-            // seeded before the column existed ("… (Law 33/2021)").
-            ...(lawNumber
-              ? [
-                  { lawNumber },
-                  { lawNameEn: { contains: lawNumber, mode: "insensitive" as const } },
-                ]
-              : []),
+            ...(jurisdiction ? [{ jurisdictionCode: jurisdiction }] : []),
           ],
         },
         take: limit * 2,
@@ -276,6 +313,8 @@ export async function searchLegislation(
           content: true,
           status: true,
           sourceUrl: true,
+          effectiveFrom: true,
+          metadata: true,
         },
       }),
       tool,
@@ -300,6 +339,8 @@ export async function searchLegislation(
           status: r.status as LegalCorpusStatus,
           score: 0.6,
           sourceUrl: r.sourceUrl,
+          effectiveFrom: r.effectiveFrom ? r.effectiveFrom.toISOString() : null,
+          verified: metadataVerified(r.metadata),
         });
       }
     }
@@ -341,14 +382,10 @@ export async function getProvision(
     }
 
     // Try multiple article-number formats: bare ("32"), Arabic-prefixed
-    // ("المادة 32"), and English-prefixed ("Article 32"). The DB stores
-    // the full form, but callers may pass either form.
-    const candidates: string[] = [];
-    if (articleNumber) {
-      candidates.push(articleNumber);
-      candidates.push(`المادة ${articleNumber}`);
-      candidates.push(`Article ${articleNumber}`);
-    }
+    // ("المادة 32"), English-prefixed ("Article 32"), and the parenthesised
+    // bulk-export form ("Article (32)" / "المادة (32)"). The DB stores the
+    // full form, but callers may pass either form.
+    const candidates = articleCandidates(articleNumber);
 
     let row = null;
     if (articleNumber) {
@@ -450,15 +487,10 @@ export async function validateCitation(citation: string): Promise<Result<Citatio
     // returns the bare number (e.g. "32"). But the DB stores the full form
     // (e.g. "المادة 32"). Try both forms — bare and prefixed — so the
     // lookup works regardless of how the citation was written.
-    const articleCandidates: string[] = [];
-    if (articleNumber) {
-      articleCandidates.push(articleNumber);
-      articleCandidates.push(`المادة ${articleNumber}`);
-      articleCandidates.push(`Article ${articleNumber}`);
-    }
+    const articleCandidatesList = articleCandidates(articleNumber);
 
     let row = null;
-    for (const candidate of articleCandidates) {
+    for (const candidate of articleCandidatesList) {
       row = await withTimeout(
         prisma.legalCorpus.findFirst({
           where: {
@@ -511,14 +543,22 @@ export async function validateCitation(citation: string): Promise<Result<Citatio
 
     const provision = rowToProvision(row);
     const warnings = statusWarnings(provision);
-    const isCurrent = provision.status === "in_force";
+    // "Current" requires confirmation: in_force + effective date recorded +
+    // not flagged unverified. Bare in_force defaults (bulk rows) are found,
+    // but not confirmed current — see warnings.
+    const isCurrent = isCurrencyConfirmed(provision);
+    const unconfirmedInForce = provision.status === "in_force" && !isCurrent;
 
     const arMsg = isCurrent
       ? `الاستشهاد صحيح: ${provision.lawName} ${provision.articleNumber ?? ""} نافذ المفعول.`
-      : `تنبيه: ${provision.lawName} ${provision.articleNumber ?? ""} — ${statusLabelAr(provision.status)}.`;
+      : unconfirmedInForce
+        ? `وُجد النص في القاعدة المحلية لكن نفاذه غير مؤكد: ${provision.lawName} ${provision.articleNumber ?? ""}. تحقّق من المصدر الرسمي.`
+        : `تنبيه: ${provision.lawName} ${provision.articleNumber ?? ""} — ${statusLabelAr(provision.status)}.`;
     const enMsg = isCurrent
       ? `Citation valid: ${provision.lawName} ${provision.articleNumber ?? ""} is in force.`
-      : `Warning: ${provision.lawName} ${provision.articleNumber ?? ""} — ${statusLabelEn(provision.status)}.`;
+      : unconfirmedInForce
+        ? `Found in the local corpus, but currency is unconfirmed: ${provision.lawName} ${provision.articleNumber ?? ""}. Verify against the official source.`
+        : `Warning: ${provision.lawName} ${provision.articleNumber ?? ""} — ${statusLabelEn(provision.status)}.`;
 
     return okResult({
       citation,
@@ -575,7 +615,8 @@ export async function checkCurrency(
 
   const p = provRes.value;
   const warnings = statusWarnings(p);
-  const isCurrent = p.status === "in_force";
+  const isCurrent = isCurrencyConfirmed(p);
+  const unconfirmedInForce = p.status === "in_force" && !isCurrent;
 
   return okResult({
     lawName: p.lawName,
@@ -590,10 +631,14 @@ export async function checkCurrency(
     warnings,
     messageAr: isCurrent
       ? `${p.lawName} ${p.articleNumber ?? ""} نافذ المفعول.` + (p.lastCheckedAt ? ` آخر تحقق: ${p.lastCheckedAt.slice(0, 10)}.` : "")
-      : `تنبيه: ${p.lawName} ${p.articleNumber ?? ""} — ${statusLabelAr(p.status)}.` + (p.amendedBy ? ` (${p.amendedBy})` : ""),
+      : unconfirmedInForce
+        ? `${p.lawName} ${p.articleNumber ?? ""} وُجد في القاعدة المحلية لكن نفاذه غير مؤكد — تحقّق من المصدر الرسمي.`
+        : `تنبيه: ${p.lawName} ${p.articleNumber ?? ""} — ${statusLabelAr(p.status)}.` + (p.amendedBy ? ` (${p.amendedBy})` : ""),
     messageEn: isCurrent
       ? `${p.lawName} ${p.articleNumber ?? ""} is in force.` + (p.lastCheckedAt ? ` Last checked: ${p.lastCheckedAt.slice(0, 10)}.` : "")
-      : `Warning: ${p.lawName} ${p.articleNumber ?? ""} — ${statusLabelEn(p.status)}.` + (p.amendedBy ? ` (${p.amendedBy})` : ""),
+      : unconfirmedInForce
+        ? `${p.lawName} ${p.articleNumber ?? ""} is in the local corpus, but its currency is unconfirmed — verify against the official source.`
+        : `Warning: ${p.lawName} ${p.articleNumber ?? ""} — ${statusLabelEn(p.status)}.` + (p.amendedBy ? ` (${p.amendedBy})` : ""),
   });
 }
 
@@ -616,14 +661,15 @@ export async function checkCurrency(
  */
 export async function buildLegalStance(
   question: string,
-  opts: { limit?: number; jurisdiction?: string } = {},
+  opts: { limit?: number; jurisdiction?: string; jurisdictionCode?: string } = {},
 ): Promise<Result<LegalStance>> {
   const tool = "build_uae_legal_stance";
   if (!question || question.trim().length < 5) {
     return errResult(errInvalidInput(tool, "Question must be at least 5 characters."));
   }
 
-  const searchRes = await searchLegislation(question, { limit: opts.limit ?? 5 });
+  const jurisdiction = opts.jurisdictionCode ?? opts.jurisdiction;
+  const searchRes = await searchLegislation(question, { limit: opts.limit ?? 5, jurisdiction });
   if (!searchRes.ok) return errResult(searchRes.error);
   const matches = searchRes.value;
 
@@ -641,10 +687,13 @@ export async function buildLegalStance(
     });
   }
 
-  // Prefer in_force provisions; demote but keep amended/repealed as caveats.
+  // Prefer confirmed-current provisions; demote but keep amended/repealed
+  // as caveats. Unconfirmed in_force rows (no effective date / flagged
+  // unverified) ground the stance but never raise confidence to "high".
+  const confirmed = matches.filter((m) => isCurrencyConfirmed(m));
   const inForce = matches.filter((m) => m.status === "in_force");
   const notCurrent = matches.filter((m) => m.status !== "in_force");
-  const primary = inForce.length > 0 ? inForce : matches;
+  const primary = confirmed.length > 0 ? confirmed : inForce.length > 0 ? inForce : matches;
 
   const grounding = primary.slice(0, 3).map((m) => ({
     lawName: m.lawName,
@@ -664,10 +713,18 @@ export async function buildLegalStance(
       `${notCurrent.length} match(es) were excluded because they are ${notCurrent.map((m) => statusLabelEn(m.status)).join(", ")} — check for updates before relying.`,
     );
   }
+  const unverifiedPrimary = primary.filter((m) => m.verified === false || !m.effectiveFrom);
+  if (unverifiedPrimary.length > 0) {
+    caveats.push(
+      `${unverifiedPrimary.length} من النصوص المستند إليها غير موثقة مقابل النص الرسمي أو بلا تاريخ نفاذ مسجل — تحقق منها في المصدر الرسمي قبل الاعتماد.`,
+      `${unverifiedPrimary.length} grounding provision(s) are unverified against the official text or have no recorded effective date — verify them at the official source before relying on this stance.`,
+    );
+  }
 
-  // Confidence: high if we have ≥2 in_force matches, medium if 1, low if 0.
+  // Confidence: high only with ≥2 confirmed-current matches; medium with
+  // ≥1 confirmed (or ≥2 merely in_force); low otherwise.
   const confidence: "low" | "medium" | "high" =
-    inForce.length >= 2 ? "high" : inForce.length === 1 ? "medium" : "low";
+    confirmed.length >= 2 ? "high" : confirmed.length >= 1 || inForce.length >= 2 ? "medium" : "low";
 
   const stanceAr = `بناءً على ${primary.length} نص قانوني مطابق في القاعدة المحلية: ` +
     grounding.map((g, i) => `(${i + 1}) ${g.lawName} ${g.articleNumber ?? ""}`).join("؛ ") +
@@ -826,13 +883,9 @@ export async function checkExists(
     return errResult(errInvalidInput(tool, "law parameter is required."));
   }
   try {
-    // Try multiple article-number formats: bare, Arabic-prefixed, English-prefixed
-    const candidates: string[] = [];
-    if (article) {
-      candidates.push(article);
-      candidates.push(`المادة ${article}`);
-      candidates.push(`Article ${article}`);
-    }
+    // Try multiple article-number formats: bare, Arabic/English-prefixed,
+    // and the parenthesised bulk-export form ("Article (32)").
+    const candidates = articleCandidates(article);
 
     let row = null;
     for (const candidate of candidates) {

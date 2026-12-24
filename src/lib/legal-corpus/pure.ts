@@ -49,12 +49,27 @@ export function statusLabelEn(s: "in_force" | "amended" | "repealed" | "supersed
   }
 }
 
-/** Build the warnings array for a non-in_force provision. Pure / testable. */
+/**
+ * Currency is only *confirmed* when the row says in_force AND an effective
+ * date is recorded AND the row is not flagged unverified. A bare `in_force`
+ * default (bulk/crawled rows) is a claim, not a verification.
+ */
+export function isCurrencyConfirmed(p: {
+  status: "in_force" | "amended" | "repealed" | "superseded";
+  effectiveFrom?: string | null;
+  verified?: boolean | null;
+}): boolean {
+  return p.status === "in_force" && Boolean(p.effectiveFrom) && p.verified !== false;
+}
+
+/** Build the warnings array for a provision. Pure / testable. */
 export function statusWarnings(p: {
   status: "in_force" | "amended" | "repealed" | "superseded";
   amendedBy: string | null;
   supersededBy: string | null;
   effectiveTo: string | null;
+  effectiveFrom?: string | null;
+  verified?: boolean | null;
 }): string[] {
   const w: string[] = [];
   if (p.status === "amended") {
@@ -76,6 +91,18 @@ export function statusWarnings(p: {
       p.supersededBy
         ? `تم استبدال هذا النص بـ ${p.supersededBy}.`
         : "This provision has been superseded.",
+    );
+  }
+  if (p.verified === false) {
+    w.push(
+      "لم يتم التحقق من هذا النص مقابل النص الرسمي بعد (verified: false) — يجب التحقق من المصدر الرسمي قبل الاعتماد عليه. " +
+        "This entry has not been verified against the official text yet — verify at the official source before relying on it.",
+    );
+  }
+  if (p.status === "in_force" && !p.effectiveFrom) {
+    w.push(
+      "لا يوجد تاريخ نفاذ مسجل لهذا النص في القاعدة — لم يتم التحقق من سريانه من بيانات القاعدة وحدها. " +
+        "No effective date is recorded for this provision — its currency has not been verified from corpus data alone.",
     );
   }
   return w;

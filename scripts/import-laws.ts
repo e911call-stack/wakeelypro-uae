@@ -20,6 +20,11 @@
 //   --batch-size N       Rows per batch (default 10).
 //   --embed-delay-ms N   Delay between embedding calls (default 250).
 //   --no-embed           Save rows without generating embeddings.
+//   --jurisdiction CODE  Jurisdiction stamped on rows with no jurisdictionCode
+//                        column/value (AE|AE-DU|AE-AZ|AE-SH|AE-AJ|AE-FU|AE-RK|AE-UQ;
+//                        default env CORPUS_JURISDICTION, else AE). Use e.g.
+//                        --jurisdiction AE-DU for legal-rag/data/site-export/dubai.csv
+//                        files exported before the jurisdictionCode column existed.
 //   --actor-id ID        Audit-log actor (default: CORPUS_IMPORT_ACTOR_ID env, else null).
 //
 // Upserts by (lawName, articleNumber) — re-importing the same file updates
@@ -52,11 +57,12 @@ function printUsage(): void {
       "  --batch-size N       Rows per batch (default 10)",
       "  --embed-delay-ms N   Delay between embedding calls (default 250)",
       "  --no-embed           Save rows without embeddings",
+      "  --jurisdiction CODE  Default jurisdiction for rows without one (default AE)",
       "  --actor-id ID        Audit actor id (default: CORPUS_IMPORT_ACTOR_ID)",
       "  -h, --help           Show this help",
       "",
       "Columns: lawName, lawNameEn, lawNumber, lawType, articleNumber, title, content,",
-      "status, effectiveFrom, amendedBy, supersededBy, sourceUrl",
+      "status, effectiveFrom, amendedBy, supersededBy, sourceUrl, jurisdictionCode, verified",
     ].join("\n"),
   );
 }
@@ -68,6 +74,7 @@ interface CliOptions {
   batchSize: number;
   embedDelayMs: number;
   noEmbed: boolean;
+  jurisdictionCode?: string;
   actorId: string | null;
   help: boolean;
 }
@@ -80,6 +87,7 @@ function parseArgs(argv: string[]): CliOptions | null {
     batchSize: 10,
     embedDelayMs: 250,
     noEmbed: false,
+    jurisdictionCode: process.env.CORPUS_JURISDICTION || undefined,
     actorId: process.env.CORPUS_IMPORT_ACTOR_ID ?? null,
     help: false,
   };
@@ -102,6 +110,8 @@ function parseArgs(argv: string[]): CliOptions | null {
       opts.embedDelayMs = v;
     } else if (a === "--actor-id") {
       opts.actorId = argv[++i] ?? null;
+    } else if (a === "--jurisdiction") {
+      opts.jurisdictionCode = argv[++i] ?? undefined;
     } else if (a.startsWith("--")) {
       return null;
     } else if (!opts.file) {
@@ -160,6 +170,7 @@ function createDb(prisma: PrismaClient): CorpusImportDb {
           lawNameEn: true,
           lawNumber: true,
           lawType: true,
+          jurisdictionCode: true,
           articleNumber: true,
           title: true,
           content: true,
@@ -192,6 +203,7 @@ function createDb(prisma: PrismaClient): CorpusImportDb {
           lawNameEn: data.lawNameEn,
           lawNumber: data.lawNumber,
           lawType: data.lawType,
+          jurisdictionCode: data.jurisdictionCode,
           articleNumber: data.articleNumber,
           title: data.title,
           content: data.content,
@@ -215,6 +227,7 @@ function createDb(prisma: PrismaClient): CorpusImportDb {
           lawNameEn: data.lawNameEn,
           lawNumber: data.lawNumber,
           lawType: data.lawType,
+          jurisdictionCode: data.jurisdictionCode,
           articleNumber: data.articleNumber,
           title: data.title,
           content: data.content,
@@ -278,7 +291,7 @@ async function main(): Promise<number> {
 
   const formatHint =
     opts.format ?? (extname(opts.file).toLowerCase() === ".json" ? "json" : extname(opts.file).toLowerCase() === ".csv" ? "csv" : null);
-  const parsed = parseCorpusImport(text, formatHint);
+  const parsed = parseCorpusImport(text, formatHint, { defaultJurisdictionCode: opts.jurisdictionCode });
   if (parsed.fileErrors.length > 0) {
     for (const e of parsed.fileErrors) console.error(`File error: ${e}`);
     return 1;
@@ -309,6 +322,7 @@ async function main(): Promise<number> {
         source: "cli-import",
         file: opts.file,
         format: parsed.format,
+        jurisdictionCode: opts.jurisdictionCode ?? null,
         totalRows: result.totalRows,
         validRows: result.validRows,
         errorRows: result.errorRows,

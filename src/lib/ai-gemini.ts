@@ -308,7 +308,11 @@ async function generateAnalysisWithTools(
 
 // ---------- Legal corpus matching (vector RAG) ----------
 
-export async function matchLegalCorpus(query: string, limit = 5): Promise<CorpusMatch[]> {
+export async function matchLegalCorpus(
+  query: string,
+  limit = 5,
+  jurisdictionCode?: string,
+): Promise<CorpusMatch[]> {
   if (!genAI) return [];
 
   const embedding = await generateEmbedding(query);
@@ -317,7 +321,7 @@ export async function matchLegalCorpus(query: string, limit = 5): Promise<Corpus
   try {
     // Use Prisma template literal for type-safe parameterized query
     const vecString = "[" + embedding.join(",") + "]";
-    const rows = await prisma.$queryRaw<Array<{
+    type MatchRow = {
       id: string;
       lawName: string;
       lawType: string;
@@ -325,7 +329,24 @@ export async function matchLegalCorpus(query: string, limit = 5): Promise<Corpus
       title: string | null;
       content: string;
       similarity: number;
-    }>>`
+    };
+    if (jurisdictionCode) {
+      // Jurisdiction-scoped variant of match_legal_corpus(): same cosine
+      // threshold (0.5) and in_force-only rule, plus the jurisdiction
+      // filter the shared SQL function cannot express.
+      const rows = await prisma.$queryRaw<MatchRow[]>`
+        SELECT lc.id, lc."lawName", lc."lawType", lc."articleNumber", lc.title, lc.content,
+               1 - (lc.embedding <=> ${vecString}::vector) AS similarity
+        FROM "LegalCorpus" lc
+        WHERE lc.embedding <=> ${vecString}::vector < 0.5
+          AND lc.status = 'in_force'
+          AND lc."jurisdictionCode" = ${jurisdictionCode}
+        ORDER BY lc.embedding <=> ${vecString}::vector
+        LIMIT ${limit}::int
+      `;
+      return rows;
+    }
+    const rows = await prisma.$queryRaw<MatchRow[]>`
       SELECT id, "lawName", "lawType", "articleNumber", title, content, similarity
       FROM match_legal_corpus(${vecString}::vector, 0.5, ${limit}::int)
     `;
