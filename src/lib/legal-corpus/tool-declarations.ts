@@ -26,6 +26,7 @@ export const UAE_LAW_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         query: { type: SchemaType.STRING, description: "Arabic or English free-text query (e.g. \"الإجازة السنوية\", \"annual leave\", or an official law number like \"33/2021\" / \"law 33 of 2021\" / \"مرسوم بقانون 33 لسنة 2021\")." },
         limit: { type: SchemaType.INTEGER, description: "Max results, 1..20. Default 5." },
         lawType: { type: SchemaType.STRING, description: "Optional filter: labor | rental | traffic | consumer | family | civil | constitutional | commercial." },
+        jurisdictionCode: { type: SchemaType.STRING, description: "Optional jurisdiction filter: AE (federal) | AE-DU (Dubai) | AE-AZ (Abu Dhabi). Omit to search all." },
       },
       required: ["query"],
     },
@@ -81,6 +82,7 @@ export const UAE_LAW_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       properties: {
         question: { type: SchemaType.STRING, description: "The user's legal question, in Arabic or English." },
         limit: { type: SchemaType.INTEGER, description: "Max grounding provisions. Default 5." },
+        jurisdictionCode: { type: SchemaType.STRING, description: "Optional jurisdiction filter: AE (federal) | AE-DU (Dubai) | AE-AZ (Abu Dhabi). Omit to search all." },
       },
       required: ["question"],
     },

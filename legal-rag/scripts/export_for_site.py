@@ -2,14 +2,23 @@
 
 Targets the site-repo importer (`scripts/import-laws.ts`, columns:
 lawName,lawNameEn,lawNumber,lawType,articleNumber,title,content,status,
-effectiveFrom,amendedBy,supersededBy,sourceUrl; upsert key
-(lawName, articleNumber); max 20M chars/file, content 10..50k chars).
+effectiveFrom,amendedBy,supersededBy,sourceUrl,jurisdictionCode,verified;
+upsert key (lawName, articleNumber); max 25k rows / 20M chars per file,
+content 10..50k chars).
 
 Site `lawType` is a DOMAIN enum (rental|labor|traffic|consumer|family|
 civil|constitutional|social|commercial) — mapped heuristically from the
 law title. One CSV per group (federal/dubai/abudhabi) to stay under the
-20M-char import cap. Jurisdiction is not an import column: group files
-are the jurisdiction signal (AE / AE-DU / AE-AZ on the site side).
+import caps. Every row carries its `jurisdictionCode` (AE / AE-DU / AE-AZ)
+so the site import stamps jurisdiction correctly without CLI flags.
+
+Duplicate (lawName, articleNumber) keys (gazette editions restart article
+numbering per instrument) are disambiguated with a deterministic " #2"
+suffix on articleNumber instead of dropping rows. `verified` is always
+"false": crawled/snapped rows are NOT human-verified against the official
+text row-by-row, and the site surfaces that warning on citation. Status
+is passed through from the DB (default in_force) — currency is therefore
+unverified for bulk rows until a human checks portal/gazette metadata.
 
 Usage:
     python scripts/export_for_site.py [--db data/legal.db] [--out data/site-export]
@@ -30,7 +39,7 @@ from app.db import connect
 
 COLUMNS = ["lawName", "lawNameEn", "lawNumber", "lawType", "articleNumber",
            "title", "content", "status", "effectiveFrom", "amendedBy",
-           "supersededBy", "sourceUrl"]
+           "supersededBy", "sourceUrl", "jurisdictionCode", "verified"]
 
 _RULES = [
     ("constitutional", ("constitution", "دستور")),
@@ -61,6 +70,26 @@ def _group(emirate: str | None) -> str:
     return "federal"
 
 
+_GROUP_JURISDICTION = {"federal": "AE", "dubai": "AE-DU", "abudhabi": "AE-AZ"}
+
+
+def jurisdiction_code(emirate: str | None) -> str:
+    """Site jurisdictionCode for a Python-DB emirate value."""
+    return _GROUP_JURISDICTION[_group(emirate)]
+
+
+def unique_article_number(key, label: str, seen: dict) -> str:
+    """Return label, or "label #N" if that (law, label) key was already emitted.
+
+    `seen` maps key -> occurrence count and is mutated. Mirrors the site
+    importer's duplicate disambiguation so regenerated exports are
+    already unique under the (lawName, articleNumber) upsert key.
+    """
+    n = seen.get(key, 0) + 1
+    seen[key] = n
+    return label if n == 1 else f"{label} #{n}"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=None)
@@ -83,6 +112,7 @@ def main() -> None:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     handles, writers, counts, skipped = {}, {}, {}, 0
+    seen_articles: dict = {}
     try:
         for r in rows:
             (title, number, year, status, source_url, emirate, lang,
@@ -97,20 +127,21 @@ def main() -> None:
                 handles[group] = fh
                 writers[group] = csv.DictWriter(fh, fieldnames=COLUMNS, quoting=csv.QUOTE_MINIMAL)
                 writers[group].writeheader()
+            # Only canonical "number/year" is importable by the site; a bare
+            # year (or bare number) row-errors every article of that law.
             law_number = ""
             if number is not None and year is not None:
                 law_number = f"{number}/{year}"
-            elif number is not None:
-                law_number = str(number)
-            elif year is not None:
-                law_number = str(year)
             is_ar = (lang or "").startswith("ar")
+            base_label = str(art_label or art_no or seq)
+            seen_key = (group, title, base_label)
+            article_number = unique_article_number(seen_key, base_label, seen_articles)
             writers[group].writerow({
                 "lawName": title,
                 "lawNameEn": "" if is_ar else title,
                 "lawNumber": law_number,
                 "lawType": site_law_type(title, raw_type),
-                "articleNumber": str(art_label or art_no or seq),
+                "articleNumber": article_number,
                 "title": (art_label or "")[:500],
                 "content": content,
                 "status": status if status in ("in_force", "amended", "repealed", "superseded") else "in_force",
@@ -118,12 +149,17 @@ def main() -> None:
                 "amendedBy": "",
                 "supersededBy": "",
                 "sourceUrl": (source_url or "")[:2000],
+                "jurisdictionCode": _GROUP_JURISDICTION[group],
+                "verified": "false",
             })
             counts[group] = counts.get(group, 0) + 1
     finally:
         for fh in handles.values():
             fh.close()
     print(f"rows: {counts} skipped(content bounds): {skipped} -> {out_dir}")
+    for group, n in counts.items():
+        if n > 25_000:
+            print(f"WARNING: {group}.csv has {n} rows (> site importer 25,000-row cap) — split before import")
 
 
 if __name__ == "__main__":

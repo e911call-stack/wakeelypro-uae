@@ -8,6 +8,7 @@ import {
   parseCorpusImport,
   parseCsvRecords,
   corpusImportKey,
+  MAX_IMPORT_ROWS,
 } from "@/lib/legal-corpus/import-parse";
 import {
   runCorpusImport,
@@ -50,6 +51,8 @@ function toData(overrides: Partial<CorpusImportRowData> = {}): CorpusImportRowDa
     amendedBy: null,
     supersededBy: null,
     sourceUrl: "https://example.com/test-law",
+    jurisdictionCode: "AE",
+    verified: null,
     ...overrides,
   };
 }
@@ -62,6 +65,7 @@ function toExisting(overrides: Partial<ExistingCorpusRow> = {}): ExistingCorpusR
     lawNameEn: d.lawNameEn,
     lawNumber: d.lawNumber,
     lawType: d.lawType,
+    jurisdictionCode: d.jurisdictionCode,
     articleNumber: d.articleNumber,
     title: d.title,
     content: d.content,
@@ -103,6 +107,7 @@ function makeFakeDb(seed: ExistingCorpusRow[] = [], embeddedSeed: string[] = [])
         lawNameEn: data.lawNameEn,
         lawNumber: data.lawNumber,
         lawType: data.lawType,
+        jurisdictionCode: data.jurisdictionCode,
         articleNumber: data.articleNumber,
         title: data.title,
         content: data.content,
@@ -125,6 +130,7 @@ function makeFakeDb(seed: ExistingCorpusRow[] = [], embeddedSeed: string[] = [])
         lawNameEn: data.lawNameEn,
         lawNumber: data.lawNumber,
         lawType: data.lawType,
+        jurisdictionCode: data.jurisdictionCode,
         articleNumber: data.articleNumber,
         title: data.title,
         content: data.content,
@@ -275,10 +281,61 @@ describe("validateCorpusImportRow via parseCorpusImport", () => {
     expect(parseOne({ sourceUrl: "example.com/no-scheme" }).errors.join(" ")).toMatch(/sourceUrl: must be a valid URL/);
   });
 
-  it("flags a duplicated (lawName, articleNumber) key inside one file", () => {
-    const res = parseCorpusImport(JSON.stringify([validRow(), validRow({ title: "Other title" })]), "json");
+  it("disambiguates a duplicated (lawName, articleNumber) key instead of dropping the row", () => {
+    // Regression: gazette exports restart article numbering per instrument,
+    // so duplicate keys are real, distinct provisions — dropping them lost
+    // ~52% of the Abu Dhabi corpus. Later rows now get " #2"/" #3" + warning.
+    const res = parseCorpusImport(
+      JSON.stringify([validRow(), validRow({ title: "Other title" }), validRow({ title: "Third title" })]),
+      "json",
+    );
     expect(res.rows[0].errors).toEqual([]);
-    expect(res.rows[1].errors.join(" ")).toMatch(/duplicate \(lawName, articleNumber\).*row 1/);
+    expect(res.rows[0].data?.articleNumber).toBe("1");
+    expect(res.rows[1].errors).toEqual([]);
+    expect(res.rows[1].data?.articleNumber).toBe("1 #2");
+    expect((res.rows[1].warnings ?? []).join(" ")).toMatch(/duplicate \(lawName, articleNumber\).*row 1/);
+    expect(res.rows[2].data?.articleNumber).toBe("1 #3");
+  });
+
+  it("stamps jurisdictionCode from the row, then the file default, then AE; rejects bad codes", () => {
+    expect(parseOne({}).data?.jurisdictionCode).toBe("AE");
+    expect(parseOne({ jurisdictionCode: "AE-DU" }).data?.jurisdictionCode).toBe("AE-DU");
+    expect(parseOne({ jurisdictionCode: "ae-az" }).data?.jurisdictionCode).toBe("AE-AZ");
+    expect(parseOne({ jurisdictionCode: "XX" }).errors.join(" ")).toMatch(/jurisdictionCode: must be one of/);
+    const withDefault = parseCorpusImport(JSON.stringify([validRow()]), "json", { defaultJurisdictionCode: "AE-DU" });
+    expect(withDefault.rows[0].data?.jurisdictionCode).toBe("AE-DU");
+    // Row value beats the file default.
+    const rowWins = parseCorpusImport(JSON.stringify([validRow({ jurisdictionCode: "AE-AZ" })]), "json", {
+      defaultJurisdictionCode: "AE-DU",
+    });
+    expect(rowWins.rows[0].data?.jurisdictionCode).toBe("AE-AZ");
+    expect(parseCorpusImport(JSON.stringify([validRow()]), "json", { defaultJurisdictionCode: "XX" }).fileErrors.join(" ")).toMatch(
+      /jurisdictionCode: must be one of/,
+    );
+  });
+
+  it("parses the verified flag (boolean or string); empty means unknown", () => {
+    expect(parseOne({ verified: true }).data?.verified).toBe(true);
+    expect(parseOne({ verified: "false" }).data?.verified).toBe(false);
+    expect(parseOne({}).data?.verified).toBeNull();
+    expect(parseOne({ verified: "maybe" }).errors.join(" ")).toMatch(/verified: must be true or false/);
+  });
+
+  it("treats a jurisdiction or verified change as a row change (not identical)", () => {
+    const existing = toExisting({ jurisdictionCode: "AE", metadata: { verified: true } });
+    expect(isCorpusRowIdentical(existing, toData({ jurisdictionCode: "AE", verified: true }))).toBe(true);
+    expect(isCorpusRowIdentical(existing, toData({ jurisdictionCode: "AE-DU", verified: true }))).toBe(false);
+    expect(isCorpusRowIdentical(existing, toData({ jurisdictionCode: "AE", verified: false }))).toBe(false);
+  });
+
+  it("accepts a federal-sized file (12,566 rows) under the row cap", () => {
+    // Regression: the committed federal.csv has 12,566 rows but the old
+    // 10,000-row cap rejected the whole file before a single row imported.
+    expect(MAX_IMPORT_ROWS).toBeGreaterThanOrEqual(12_566);
+    const rows = Array.from({ length: 12_566 }, (_, i) => validRow({ articleNumber: String(i + 1) }));
+    const res = parseCorpusImport(JSON.stringify(rows), "json");
+    expect(res.fileErrors).toEqual([]);
+    expect(res.rows).toHaveLength(12_566);
   });
 });
 

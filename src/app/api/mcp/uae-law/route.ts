@@ -192,7 +192,12 @@ export async function POST(req: Request) {
           {
             limit: typeof args.limit === "number" ? args.limit : undefined,
             lawType: typeof args.lawType === "string" ? args.lawType : undefined,
-            jurisdiction: typeof args.jurisdiction === "string" ? args.jurisdiction : undefined,
+            jurisdiction:
+              typeof args.jurisdictionCode === "string"
+                ? args.jurisdictionCode
+                : typeof args.jurisdiction === "string"
+                  ? args.jurisdiction
+                  : undefined,
           },
         );
         if (!r.ok) {
@@ -240,7 +245,12 @@ export async function POST(req: Request) {
           String(args.question ?? ""),
           {
             limit: typeof args.limit === "number" ? args.limit : undefined,
-            jurisdiction: typeof args.jurisdiction === "string" ? args.jurisdiction : undefined,
+            jurisdiction:
+              typeof args.jurisdictionCode === "string"
+                ? args.jurisdictionCode
+                : typeof args.jurisdiction === "string"
+                  ? args.jurisdiction
+                  : undefined,
           },
         );
         if (!r.ok) {
