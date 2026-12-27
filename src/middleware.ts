@@ -51,7 +51,14 @@ function blockedEnvironment(): boolean {
 //    Admins produce contracts inside /admin only.
 //  - static assets: /_next/* built files + favicon/robots/images/fonts
 //    the gate page itself needs to render. These contain no user data.
-const GATE_PUBLIC_PAGE_PREFIXES = ["/gate", "/auth", "/maintenance", "/sign", "/questions"];
+const GATE_PUBLIC_PAGE_PREFIXES = [
+  "/gate",
+  "/auth",
+  "/maintenance",
+  "/sign",
+  "/questions",
+  "/sitemap.xml", // search engines must read the sitemap (exact match via ===)
+];
 const GATE_PUBLIC_API_PREFIXES = ["/api/auth", "/api/health", "/api/csp-report", "/api/esign"];
 const GATE_PUBLIC_API_EXACT = new Set(["/api/admin/cleanup", "/api/test/login"]);
 const STATIC_ASSET_RE = /\.(?:avif|gif|jpeg|jpg|png|svg|webp|ico|woff|woff2|ttf|otf)$/i;
