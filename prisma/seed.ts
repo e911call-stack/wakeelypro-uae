@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { CORPUS, describeArticle, withCorpusDefaults } from "../data/uae-corpus";
+import { publishQaContent } from "../src/lib/legal/qa-publish";
 
 const prisma = new PrismaClient();
 const genAI = process.env.GEMINI_API_KEY ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY) : null;
@@ -279,7 +280,7 @@ async function seedLegalIntelligenceLayer(
   sami: { id: string } | null,
   layla: { id: string } | null,
   ahmedUser: { id: string } | null,
-  _admin: { id: string },
+  admin: { id: string },
   isProd: boolean,
 ) {
   type PASeed = { slug: string; ar: string; en: string; descAr?: string; descEn?: string; parent?: string };
@@ -464,6 +465,15 @@ async function seedLegalIntelligenceLayer(
   } else {
     console.log("    (skipping demo Q&A in production seed)");
   }
+
+  // Curated case-scenario Q&A + article-level citations (UAE Legislation Portal).
+  // Runs in both dev and prod; deterministic slugs/IDs make it idempotent.
+  console.log("  • Publishing curated Q&A with legal citations…");
+  const published = await publishQaContent(prisma, admin.id);
+  console.log(
+    `    ✓ ${published.questions} questions, ${published.answers} editorial answers, ` +
+    `${published.citations} citations (${published.staleCitationsRemoved} stale removed)`,
+  );
 }
 
 main()
