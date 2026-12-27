@@ -6,12 +6,12 @@ import { useLocale } from "@/lib/locale-provider";
 
 /**
  * Site-wide red notice: the platform is not live yet.
- * Shown by default. Set NEXT_PUBLIC_UNDER_CONSTRUCTION=false (Vercel env var,
- * then redeploy) to hide it when the platform goes live.
+ * Hidden by default (the platform is live). Set NEXT_PUBLIC_UNDER_CONSTRUCTION=true
+ * (Vercel env var, then redeploy) to show it again during a launch/maintenance window.
  */
 export function ConstructionBanner() {
   const { locale } = useLocale();
-  if (process.env.NEXT_PUBLIC_UNDER_CONSTRUCTION === "false") return null;
+  if (process.env.NEXT_PUBLIC_UNDER_CONSTRUCTION !== "true") return null;
   const ar = locale === "ar";
 
   return (

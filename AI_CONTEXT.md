@@ -64,7 +64,7 @@ See `UAE_REBUILD_NOTES.md` for the fork's scope and open verification items.
 | Curated scenario Q&A | `data/qa-case-scenarios.ts` + `scripts/seed-qa-scenarios.ts` | 50 editorial case-scenario questions grounded in corpus IDs; `npm run qa:scenarios` publishes them via the shared engine `src/lib/legal/qa-publish.ts` (public_q, editorial answer, AnswerCitation rows); also auto-published by `db:seed`; guards in `tests/qa-scenarios.test.ts` |
 | Voice engine | `src/lib/voice-server.ts` | STT OpenAI→Groq→Gemini; TTS ElevenLabs→OpenAI→Azure (ar-AE)→Gemini; per-instance working-model memory |
 | Concierge | `src/components/concierge/*`, `src/lib/concierge/*` | Deterministic bilingual NLU (no LLM brain by default); payment refs extract as `PAY-…` |
-| Auth | `src/lib/auth.ts`, `session-server.ts`, `email-otp.ts`, `totp.ts` | Passwordless email OTP; 7-day JWT cookie `lnp.session`; sessionVersion revocation; admin TOTP 2FA |
+| Auth | `src/lib/auth.ts`, `session-server.ts`, `email-otp.ts`, `totp.ts` | Passwordless email OTP; 7-day JWT cookie `lnp.session`; sessionVersion revocation; admin TOTP 2FA; site gate in `middleware.ts` — every page needs a verified session EXCEPT `/questions/*` (public Q&A read; actions still auth-gated) |
 | PII | `src/lib/legal/pii.ts` + `pii-client.ts` (keep in sync) | UAE phone (+971/05x), Emirates ID (784-…), AE IBAN, passport, case numbers, UAE addresses |
 | Pricing | `src/lib/payments/shared.ts`, `src/lib/plans.ts`, `src/lib/bar-fee-schedule.ts` | AED; UAE has no published minimum-fee tariff — fees agreed in writing |
 | Schema | `prisma/schema.prisma` | Single UAE baseline migration; pgvector block appended (parity-guarded) |

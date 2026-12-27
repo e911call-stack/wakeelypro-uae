@@ -28,7 +28,12 @@ function blockedEnvironment(): boolean {
 // Privileged APIs additionally re-check the DB via assertSessionFresh().
 //
 // Allowlist (the minimum needed to GET a session in the first place):
-//  - pages: /gate, /auth/* (login/register/OTP/2FA), /maintenance
+//  - pages: /gate, /auth/* (login/register/OTP/2FA), /maintenance,
+//          /questions/* (public legal Q&A — guests and search engines read
+//          questions/answers; every ACTION behind them — ask, vote, report,
+//          answer — still requires a verified session because those APIs
+//          stay gated). Content is editorial Q&A with disclaimers; the
+//          client-side LegalEntryGate consent modal shows once per browser.
 //  - APIs: /api/auth/* (OTP request/verify, register, signout, me),
 //          /api/health (no-content status probe),
 //          /api/csp-report (browser CSP reports carry no session),
@@ -46,7 +51,7 @@ function blockedEnvironment(): boolean {
 //    Admins produce contracts inside /admin only.
 //  - static assets: /_next/* built files + favicon/robots/images/fonts
 //    the gate page itself needs to render. These contain no user data.
-const GATE_PUBLIC_PAGE_PREFIXES = ["/gate", "/auth", "/maintenance", "/sign"];
+const GATE_PUBLIC_PAGE_PREFIXES = ["/gate", "/auth", "/maintenance", "/sign", "/questions"];
 const GATE_PUBLIC_API_PREFIXES = ["/api/auth", "/api/health", "/api/csp-report", "/api/esign"];
 const GATE_PUBLIC_API_EXACT = new Set(["/api/admin/cleanup", "/api/test/login"]);
 const STATIC_ASSET_RE = /\.(?:avif|gif|jpeg|jpg|png|svg|webp|ico|woff|woff2|ttf|otf)$/i;

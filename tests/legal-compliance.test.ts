@@ -244,12 +244,15 @@ describe("pre-launch cleanup: no fake lawyers, no WhatsApp number, construction 
       expect(read(f)).not.toMatch(/wa\.me|WhatsApp|واتساب/);
     }
   });
-  it("red under-construction banner is rendered site-wide with a join link", () => {
+  it("red under-construction banner stays mounted site-wide but is HIDDEN unless explicitly enabled", () => {
     expect(read("src/app/layout.tsx")).toMatch(/<ConstructionBanner \/>/);
     const b = read("src/components/construction-banner.tsx");
     expect(b).toMatch(/bg-red-600/);
     expect(b).toMatch(/under construction and not active yet/);
     expect(b).toMatch(/Join to be notified when we are online/);
-    expect(b).toMatch(/NEXT_PUBLIC_UNDER_CONSTRUCTION === "false"/);
+    // Post-launch default: banner hidden. It only renders when the env var
+    // is explicitly "true" (launch/maintenance window).
+    expect(b).toMatch(/NEXT_PUBLIC_UNDER_CONSTRUCTION !== "true"/);
+    expect(b).not.toMatch(/=== "false"/);
   });
 });
