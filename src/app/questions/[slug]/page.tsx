@@ -8,7 +8,8 @@ import {Badge} from "@/components/ui/badge";
 import {Alert} from "@/components/ui/alert";
 import {Button} from "@/components/ui/button";
 import {LawyerAvatar as Avatar} from "@/components/lawyer-avatar";
-import {MessageSquare, Eye, ArrowRight, Sparkles, CheckCircle2, AlertTriangle, Gavel, MapPin, Clock} from "lucide-react";
+import {MessageSquare, Eye, ArrowRight, Sparkles, CheckCircle2, AlertTriangle, Gavel, MapPin, Clock, BookOpen, ExternalLink} from "lucide-react";
+import {officialUrlFromValidationNotes} from "@/lib/legal/qa-editorial";
 import {formatRelativeTime} from "@/lib/utils";
 import {incrementQuestionViews, buildQuestionJsonLd, safeJsonForScript} from "@/lib/legal/qa";
 import {QuestionAnswerForm} from "@/components/question-answer-form";
@@ -19,6 +20,50 @@ import {ReportButton} from "@/components/report-button";
 import type {Metadata} from "next";
 
 export const dynamic = "force-dynamic";
+
+type AnswerCitationItem = {
+  id: string;
+  proposition: string;
+  excerpt: string | null;
+  validationNotes: string | null;
+  sourceVersion: string | null;
+};
+
+function AnswerCitations({citations}: {citations: AnswerCitationItem[]}) {
+  if (citations.length === 0) return null;
+  return (
+    <div className="mt-4 rounded-lg border border-ink-200 bg-ink-50/60 p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink-800">
+        <BookOpen className="h-3.5 w-3.5 text-brand-600" />
+        المصادر والمراجع القانونية ({citations.length})
+      </div>
+      <ol className="space-y-2 text-xs">
+        {citations.map((c, i) => {
+          const url = officialUrlFromValidationNotes(c.validationNotes);
+          return (
+            <li key={c.id} className="rounded border border-ink-100 bg-white px-2.5 py-2">
+              <div className="font-medium text-ink-900">
+                {i + 1}. {c.proposition}
+              </div>
+              {c.excerpt && <p className="mt-1 leading-relaxed text-ink-600">{c.excerpt}</p>}
+              {url && (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-brand-700 hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  النص الرسمي على بوابة التشريعات الاتحادية
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -49,6 +94,7 @@ async function getQuestion(slug: string) {
                 lawyerReputation: { select: { score: true, responseRate: true } },
               },
             },
+            citations: { orderBy: { createdAt: "asc" } },
           },
         },
       },
@@ -106,7 +152,7 @@ export default async function QuestionDetailPage({ params }: PageProps) {
     slug: question.slug,
     answers: visibleAnswers.map((a) => ({
       body: a.body,
-      authorName: a.lawyer?.user?.name ?? "الذكاء الاصطناعي",
+      authorName: a.lawyer?.user?.name ?? (a.answerType === "editorial" ? "فريق التحرير القانوني" : "الذكاء الاصطناعي"),
       upvoteCount: a.helpfulVotes,
     })),
     siteUrl: SITE_URL,
@@ -196,9 +242,15 @@ export default async function QuestionDetailPage({ params }: PageProps) {
                     <Card key={a.id}>
                       <CardBody>
                         <div className="mb-3 flex items-center gap-2">
-                          <Badge variant="info" icon={<Sparkles className="h-3 w-3" />}>
-                            إجابة AI
-                          </Badge>
+                          {a.answerType === "editorial" ? (
+                            <Badge variant="info" icon={<BookOpen className="h-3 w-3" />}>
+                              إجابة تحريرية موثّقة
+                            </Badge>
+                          ) : (
+                            <Badge variant="info" icon={<Sparkles className="h-3 w-3" />}>
+                              إجابة AI
+                            </Badge>
+                          )}
                           {a.isAccepted && (
                             <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
                               الإجابة المقبولة
@@ -214,6 +266,7 @@ export default async function QuestionDetailPage({ params }: PageProps) {
                             {a.disclaimer}
                           </Alert>
                         )}
+                        <AnswerCitations citations={a.citations} />
                         <div className="mt-3 flex items-center gap-3 text-xs">
                           <AnswerVoteButton answerId={a.id} helpfulVotes={a.helpfulVotes} />
                           <ReportButton entityType="LegalAnswer" entityId={a.id} />
@@ -258,6 +311,7 @@ export default async function QuestionDetailPage({ params }: PageProps) {
                           {a.disclaimer}
                         </Alert>
                       )}
+                      <AnswerCitations citations={a.citations} />
                       <div className="mt-3 flex items-center gap-3 text-xs">
                         <AnswerVoteButton answerId={a.id} helpfulVotes={a.helpfulVotes} />
                         <ReportButton entityType="LegalAnswer" entityId={a.id} />

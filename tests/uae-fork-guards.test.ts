@@ -8,6 +8,14 @@ import { UAE_LAW_TOOL_NAMES } from "../src/lib/legal-corpus/types";
 import { detectPii } from "../src/lib/legal/pii-client";
 import { CONSULTATION_PRICE, PAYMENT_CURRENCY } from "../src/lib/payments/shared";
 import { isCanonicalLawNumber } from "../src/lib/legal-corpus/law-number";
+import {
+  QA_EDITORIAL_DISCLAIMER,
+  buildAllCitationRows,
+  buildCitationRows,
+  buildEditorialAnswerBody,
+  corpusArticlesById,
+  officialUrlFromValidationNotes,
+} from "../src/lib/legal/qa-editorial";
 
 /**
  * UAE fork guards: pin the invariants of the UAE-only rebuild so the
@@ -73,5 +81,61 @@ describe("UAE fork guards", () => {
   it("consultation price is AED-denominated", () => {
     expect(PAYMENT_CURRENCY).toBe("AED");
     expect(CONSULTATION_PRICE).toBeGreaterThan(0);
+  });
+
+  it("curated Q&A slugs are unique and every source ID resolves in CORPUS", () => {
+    const slugs = QA_SEED.map((q) => q.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    const corpusIds = new Set(CORPUS.map((a) => a.id));
+    for (const q of QA_SEED) {
+      expect(q.slug).toMatch(/^qa-uae-[a-z0-9-]+$/);
+      expect(q.retrievedSourceIds.length).toBeGreaterThan(0);
+      for (const id of q.retrievedSourceIds) {
+        expect(corpusIds.has(id)).toBe(true);
+      }
+    }
+    expect(() => buildAllCitationRows()).not.toThrow();
+  });
+
+  it("curated Q&A practice areas are all seeded slugs", () => {
+    // Mirrors the PASeed list in prisma/seed.ts (used to populate PracticeArea).
+    const seededAreas = new Set([
+      "civil", "criminal", "family", "employment", "real-estate", "landlord-tenant",
+      "commercial", "corporate", "contract", "consumer", "banking", "insurance",
+      "ip", "tech", "data-protection", "e-transactions", "immigration", "tax",
+      "administrative", "traffic", "personal-injury", "inheritance",
+      "estate-planning", "litigation", "enforcement", "foreign-judgments",
+      "arbitration", "mediation",
+    ]);
+    for (const q of QA_SEED) {
+      expect(seededAreas.has(q.practiceAreaSlug)).toBe(true);
+    }
+  });
+
+  it("editorial citations carry stable IDs, article labels and official source URLs", () => {
+    const byId = corpusArticlesById();
+    for (const { slug, citations } of buildAllCitationRows()) {
+      expect(citations.length).toBeGreaterThan(0);
+      for (const cite of citations) {
+        expect(cite.id).toBe(`qa-seed-cite-${slug}-${cite.corpusId}`);
+        expect(cite.proposition).toContain(cite.lawName);
+        expect(cite.excerpt.length).toBeGreaterThan(20);
+        expect(cite.validationNotes).toContain(`LegalCorpus:${cite.corpusId}`);
+        expect(QA_EDITORIAL_DISCLAIMER).toContain("النص الرسمي");
+        if (cite.isValidated) {
+          expect(cite.officialUrl).toMatch(/^https:\/\/uaelegislation\.gov\.ae\/en\/legislations\/\d+$/);
+          expect(cite.validationNotes).toContain(cite.officialUrl!);
+          expect(officialUrlFromValidationNotes(cite.validationNotes)).toBe(cite.officialUrl);
+        }
+      }
+    }
+
+    const sample = QA_SEED.find((q) => q.slug === "qa-uae-mediation-settlement-enforcement")!;
+    const rows = buildCitationRows(sample, byId);
+    expect(rows.map((r) => r.corpusId)).toEqual(sample.retrievedSourceIds);
+    expect(rows[0].articleNumber).toBe("المادة 23");
+    expect(rows[0].lawNumber).toBe("40/2023");
+    expect(buildEditorialAnswerBody(sample)).toContain("الاستثناءات والقيود:");
+    expect(buildEditorialAnswerBody(sample)).toContain("نصيحة عملية:");
   });
 });
