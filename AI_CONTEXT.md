@@ -61,6 +61,7 @@ See `UAE_REBUILD_NOTES.md` for the fork's scope and open verification items.
 | Payments (UAE) | `src/lib/payments/{shared,paytabs,telr,server}.ts` | PayTabs default / Telr optional; `createGatewayCheckout`, `confirmPaymentPaidByRef`, callback + return routes under `/api/payments/` |
 | AI analysis | `src/lib/ai-gemini.ts` | PII redaction → pgvector RAG → Gemini tool loop (5 UAE law tools) → citation filter → atomic save; mock fallback flagged in AuditLog |
 | Law tool layer | `src/lib/legal-corpus/{uae-law,tool-declarations,types,law-number}.ts` + `data/uae-corpus.ts` | Hybrid pgvector+text search; `jurisdictionCode` AE / AE-DU / AE-AZ; API at `/api/mcp/uae-law` |
+| Curated scenario Q&A | `data/qa-case-scenarios.ts` + `scripts/seed-qa-scenarios.ts` | 50 editorial case-scenario questions grounded in corpus IDs; `npm run qa:scenarios` publishes them via the shared engine `src/lib/legal/qa-publish.ts` (public_q, editorial answer, AnswerCitation rows); also auto-published by `db:seed`; guards in `tests/qa-scenarios.test.ts` |
 | Voice engine | `src/lib/voice-server.ts` | STT OpenAI→Groq→Gemini; TTS ElevenLabs→OpenAI→Azure (ar-AE)→Gemini; per-instance working-model memory |
 | Concierge | `src/components/concierge/*`, `src/lib/concierge/*` | Deterministic bilingual NLU (no LLM brain by default); payment refs extract as `PAY-…` |
 | Auth | `src/lib/auth.ts`, `session-server.ts`, `email-otp.ts`, `totp.ts` | Passwordless email OTP; 7-day JWT cookie `lnp.session`; sessionVersion revocation; admin TOTP 2FA |

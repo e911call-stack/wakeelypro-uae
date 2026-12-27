@@ -50,6 +50,7 @@ After `migrate deploy`, also paste `prisma/setup.sql` into the Neon SQL editor o
 | `npm run check:guards` | Forbidden-pattern + legacy-market guard scan (must pass) |
 | `npm run db:generate` / `db:push` / `db:migrate` / `db:deploy` | Prisma client / schema push / create migration / apply migrations |
 | `npm run db:seed` | Seed admin, 7-emirate jurisdictions, practice areas, UAE corpus (+embeddings) |
+| `npm run qa:scenarios` | Publish the 50 curated scenario Q&A (`data/qa-case-scenarios.ts`) as public editorial questions + answers on `/questions` (idempotent upsert; append `-- --dry-run` to validate without a DB) |
 | `npm run corpus:ingest` | Re-ingest the UAE corpus from `data/uae-corpus.ts` + embeddings |
 | `npm run corpus:verify` | Verify corpus counts + similarity |
 | `npm run corpus:test-tools` | Integration smoke test for the UAE law tools (needs running server + seeded DB) |
@@ -79,6 +80,8 @@ API: `GET/POST /api/mcp/uae-law` (health/list/exists + tool execution). Example:
 **Sourcing policy (`data/uae-corpus.ts`):** federal entries are short Arabic excerpts summarising the official UAE Legislation Portal texts (article numbers/substance checked against those PDFs; effective dates and law numbers in `LAW_NUMBERS`/`LAW_EFFECTIVE_DATES`). The Arabic official text prevails — always surface `sourceUrl`. Dubai/Abu Dhabi local and personal-status entries are marked `verified: false` and must be re-verified against the emirate's official text before being quoted as verbatim law.
 
 Primary federal laws seeded: Labour (33/2021), Civil Transactions (25/2025, effective 2026-06-01), Companies (32/2021), Evidence (35/2022), Civil Procedure (42/2022), Consumer Protection (15/2020), Traffic Regulation (14/2024), Personal Status (41/2024 + civil 41/2022), PDPL (45/2021), plus Dubai tenancy/Ejari and Abu Dhabi Tawtheeq/civil-marriage entries. To add a law: append entries to `data/uae-corpus.ts` (stable IDs), extend the maps, re-run `npm run corpus:ingest`, then `npm run corpus:test-tools`.
+
+**Curated scenario Q&A (`data/qa-case-scenarios.ts`):** 50 public legal questions written as real-life case scenarios, each grounded in specific corpus article IDs (`retrievedSourceIds`) and covering every law section above. `npm run qa:scenarios` upserts them onto `/questions` through the shared publisher engine (`src/lib/legal/qa-publish.ts`, same engine as `npm run qa:publish`) as editorial questions with an editorial answer and article-level citations (official portal URL per cited article), and is safe to re-run. Both series are also published automatically by `npm run db:seed`. Guards in `tests/qa-scenarios.test.ts` pin the count, grounding, citation integrity (no invented article numbers) and PII-free Arabic content.
 
 ## Payments (AED)
 

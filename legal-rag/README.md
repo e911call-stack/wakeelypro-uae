@@ -94,7 +94,7 @@ collide (`database is locked`, mitigated by `busy_timeout` but still slow).
 
 ## Roadmap
 
-1. ~~Phase 1: Jordan MVP~~
+1. ~~Phase 1: previous-market MVP (superseded by the UAE fork)~~
 2. ~~Phase 2: UAE (federal HF snapshot + Dubai mirror + Abu Dhabi gazette)~~ ← current
 3. Phase 3: Kuwait (gazette + moj.gov.kw)
 4. Phase 4: daily cron + change detection (`content_hash`) + amendment tracking

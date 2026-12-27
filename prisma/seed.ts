@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { CORPUS, describeArticle, withCorpusDefaults } from "../data/uae-corpus";
+import { QA_CASE_SCENARIOS } from "../data/qa-case-scenarios";
 import { publishQaContent } from "../src/lib/legal/qa-publish";
 
 const prisma = new PrismaClient();
@@ -473,6 +474,14 @@ async function seedLegalIntelligenceLayer(
   console.log(
     `    ✓ ${published.questions} questions, ${published.answers} editorial answers, ` +
     `${published.citations} citations (${published.staleCitationsRemoved} stale removed)`,
+  );
+
+  // The 50-item scenario-based series (data/qa-case-scenarios.ts) through the
+  // same engine — same invariants, same citation rows, its own slugs.
+  const scenarioPublished = await publishQaContent(prisma, admin.id, QA_CASE_SCENARIOS);
+  console.log(
+    `    ✓ ${scenarioPublished.questions} scenario questions, ${scenarioPublished.answers} editorial answers, ` +
+    `${scenarioPublished.citations} citations (${scenarioPublished.staleCitationsRemoved} stale removed)`,
   );
 }
 

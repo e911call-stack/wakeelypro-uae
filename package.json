@@ -24,6 +24,7 @@
     "corpus:verify": "tsx scripts/verify-corpus.ts",
     "corpus:test-tools": "tsx scripts/test-legal-tools.ts",
     "db:seed-services": "tsx scripts/seed-services.ts",
+    "qa:scenarios": "tsx scripts/seed-qa-scenarios.ts",
     "test:e2e": "playwright test",
     "check:guards": "bash scripts/check-guards.sh",
     "postinstall": "prisma generate || echo 'prisma generate skipped (devDependencies not installed)'"

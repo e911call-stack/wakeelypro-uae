@@ -35,6 +35,7 @@ npm ci
 # .env.local with the values above
 npx prisma migrate deploy     # UAE baseline incl. pgvector function + constraints
 npm run db:seed               # admin + 7 emirates + practice areas + corpus/embeddings
+npm run qa:scenarios          # publish the 50 curated scenario Q&A onto /questions (idempotent)
 ```
 
 Then, once, in the Neon **SQL Editor**, paste and run `prisma/setup.sql`
