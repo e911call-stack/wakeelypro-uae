@@ -14,6 +14,7 @@ import { ToastViewport } from "@/components/ui/toast";
 import { PostHogPageView } from "@/components/posthog-pageview";
 import { SITE_URL, SITE_NAME } from "@/lib/site-url";
 import { safeJsonForScript } from "@/lib/legal/qa";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -181,6 +182,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </SessionProvider>
         </LocaleProvider>
+        <Analytics />
       </body>
     </html>
   );
