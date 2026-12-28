@@ -59,7 +59,17 @@ const GATE_PUBLIC_PAGE_PREFIXES = [
   "/questions",
   "/sitemap.xml", // search engines must read the sitemap (exact match via ===)
 ];
-const GATE_PUBLIC_API_PREFIXES = ["/api/auth", "/api/health", "/api/csp-report", "/api/esign"];
+const GATE_PUBLIC_PAGE_EXACT = new Set([
+  "/llms.txt", // agentic discovery manifest
+  "/llms-full.txt", // full public Q&A index for agents
+]);
+const GATE_PUBLIC_API_PREFIXES = [
+  "/api/auth",
+  "/api/health",
+  "/api/csp-report",
+  "/api/esign",
+  "/api/public/questions", // read-only public Q&A feed (published content only)
+];
 const GATE_PUBLIC_API_EXACT = new Set(["/api/admin/cleanup", "/api/test/login"]);
 const STATIC_ASSET_RE = /\.(?:avif|gif|jpeg|jpg|png|svg|webp|ico|woff|woff2|ttf|otf)$/i;
 
@@ -73,7 +83,7 @@ function isGatePublic(pathname: string): boolean {
   ) {
     return true;
   }
-  if (GATE_PUBLIC_API_EXACT.has(pathname)) return true;
+  if (GATE_PUBLIC_API_EXACT.has(pathname) || GATE_PUBLIC_PAGE_EXACT.has(pathname)) return true;
   for (const p of GATE_PUBLIC_PAGE_PREFIXES) {
     if (pathname === p || pathname.startsWith(p + "/")) return true;
   }

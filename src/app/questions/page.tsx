@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { Sparkles } from "lucide-react";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { SITE_URL } from "@/lib/site-url";
+import { safeJsonForScript } from "@/lib/legal/qa";
 import {
   QuestionsExplorer,
   type AreaOption,
@@ -12,8 +14,26 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "أجوبة قانونية | WakeelyPro",
-  description: "استكشف الأسئلة القانونية المطروحة من المستخدمين. الإجابات للتوعية القانونية العامة وليست استشارة قانونية.",
+  title: "الأسئلة القانونية في الإمارات | WakeelyPro",
+  description:
+    "تصفح الأسئلة القانونية المجابة في الإمارات مع إجابات موثقة تستند إلى نصوص التشريعات الرسمية على بوابة التشريعات الإماراتية. اكتشف إجابات حول العقارات، المساطحة، العمل، الأسرة، الشركات والمزيد.",
+  alternates: { canonical: `${SITE_URL}/questions` },
+  openGraph: {
+    title: "الأسئلة القانونية في الإمارات | WakeelyPro",
+    description:
+      "أسئلة وأجوبة قانونية إماراتية موثقة بمراجع المواد الرسمية من بوابة التشريعات الإماراتية.",
+    url: `${SITE_URL}/questions`,
+    siteName: "WakeelyPro",
+    locale: "ar_AE",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "الأسئلة القانونية في الإمارات | WakeelyPro",
+    description:
+      "أسئلة وأجوبة قانونية إماراتية موثقة بمراجع المواد الرسمية.",
+  },
+  robots: { index: true, follow: true },
 };
 
 const LIST_CAP = 300;
@@ -45,6 +65,7 @@ async function loadData() {
           viewCount: true,
           helpfulCount: true,
           createdAt: true,
+          updatedAt: true,
           practiceArea: {
             select: { id: true, slug: true, nameAr: true, nameEn: true },
           },
@@ -87,7 +108,7 @@ async function loadData() {
       areas: areas.map((a): AreaOption => ({ ...a, count: counts.get(a.id) ?? 0 })),
     };
   } catch {
-    return { questions: [], areas: [] };
+    return { questions: [] as QuestionListItem[], areas: [] as AreaOption[] };
   }
 }
 
@@ -103,14 +124,52 @@ export default async function QuestionsListPage({ searchParams }: PageProps) {
 
   const { questions, areas } = await loadData();
 
+  const itemListJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${SITE_URL}/questions`,
+    url: `${SITE_URL}/questions`,
+    name: "الأسئلة القانونية في الإمارات",
+    description: "أسئلة وأجوبة قانونية إماراتية موثقة بمراجع المواد الرسمية من بوابة التشريعات الإماراتية.",
+    inLanguage: "ar",
+    isPartOf: { "@type": "WebSite", name: "WakeelyPro", url: SITE_URL },
+    mainEntity: {
+      "@type": "ItemList",
+      itemListOrder: "https://schema.org/ItemListOrderDescending",
+      numberOfItems: questions.length,
+      itemListElement: questions.slice(0, 100).map((r, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        url: `${SITE_URL}/questions/${r.slug}`,
+        name: r.title,
+      })),
+    },
+  };
+
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "الرئيسية", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "الأسئلة القانونية", item: `${SITE_URL}/questions` },
+    ],
+  };
+
   return (
     <div className="container-page py-8 lg:py-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonForScript(itemListJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonForScript(breadcrumbJsonLd) }} />
       <div className="mx-auto max-w-5xl">
+        <nav aria-label="Breadcrumb" className="mb-4 text-xs text-ink-500">
+          <Link href="/" className="hover:text-ink-700">الرئيسية</Link>
+          <span className="mx-1.5">/</span>
+          <span className="text-ink-700">الأسئلة القانونية</span>
+        </nav>
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-ink-900 sm:text-3xl">أجوبة قانونية</h1>
+            <h1 className="text-2xl font-bold text-ink-900 sm:text-3xl">الأسئلة القانونية في الإمارات</h1>
             <p className="mt-1 text-sm text-ink-600">
-              استكشف الأسئلة القانونية المطروحة. المحتوى للتوعية القانونية العامة وليس استشارة قانونية.
+              أسئلة وأجوبة قانونية موثقة تستند إلى النصوص الرسمية على بوابة التشريعات الإماراتية. المحتوى للتوعية القانونية العامة وليس استشارة قانونية.
             </p>
           </div>
           <Link
@@ -118,7 +177,7 @@ export default async function QuestionsListPage({ searchParams }: PageProps) {
             className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
           >
             <Sparkles className="h-4 w-4" />
-            اطرح سؤالك
+            اطرح سؤالاً
           </Link>
         </div>
 

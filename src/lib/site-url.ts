@@ -23,7 +23,7 @@ function resolveSiteUrl(): string {
   }
   // Build-time fallback — picked up when the env var isn't set yet (e.g. the
   // first deploy before the operator has filled in NEXT_PUBLIC_SITE_URL).
-  return "https://wakeelypro.ae";
+  return "https://uae.wakeelypro.com";
 }
 
 export const SITE_URL = resolveSiteUrl();
