@@ -8,7 +8,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 // each value is later escaped into the generated HTML document.
 const Schema = z.object({
   slug: z.string().min(1).max(200),
-  answers: z.record(z.string().max(10000)),
+  answers: z.record(z.string(), z.string().max(10000)),
   locale: z.enum(["ar", "en"]).optional(),
 });
 

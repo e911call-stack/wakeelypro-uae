@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 // inside POST) — the schema simply doesn't include them.
 const Schema = z.object({
   templateSlug: z.string().min(1).max(200),
-  answers: z.record(z.string().max(10000)).optional(),
+  answers: z.record(z.string(), z.string().max(10000)).optional(),
   locale: z.enum(["ar", "en"]).optional(),
 });
 

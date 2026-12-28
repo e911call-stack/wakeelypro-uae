@@ -139,7 +139,7 @@ const ToolCallSchema = z.object({
     "check_uae_law_currency",
     "build_uae_legal_stance",
   ]),
-  args: z.record(z.unknown()).default({}),
+   args: z.record(z.string(), z.unknown()).default({}),
 });
 
 export async function POST(req: Request) {

@@ -15,7 +15,7 @@ export const sectionsSchema = z
   .min(1)
   .max(80);
 
-export const fieldsSchema = z.record(z.string().max(600));
+export const fieldsSchema = z.record(z.string(), z.string().max(600));
 
 export const createDispatchSchema = z.object({
   templateSlug: z.string().min(1).max(120),
