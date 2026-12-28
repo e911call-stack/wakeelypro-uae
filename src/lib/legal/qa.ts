@@ -256,26 +256,56 @@ export function buildQuestionJsonLd(args: {
   title: string;
   body: string;
   slug: string;
-  answers: Array<{ body: string; authorName: string; authorTitle?: string; upvoteCount: number }>;
+  answers: Array<{ body: string; authorName: string; authorTitle?: string; upvoteCount: number; url?: string; dateCreated?: string }>;
   siteUrl: string;
+  dateCreated?: string;
+  dateModified?: string;
+  language?: string;
 }): object {
+  const url = `${args.siteUrl}/questions/${args.slug}`;
+  const lang = args.language ?? "ar";
   return {
     "@context": "https://schema.org",
     "@type": "QAPage",
+    "@id": url,
+    url,
+    inLanguage: lang,
+    dateCreated: args.dateCreated,
+    dateModified: args.dateModified,
     mainEntity: {
       "@type": "Question",
       name: args.title,
       text: args.body,
       answerCount: args.answers.length,
-      suggestedAnswer: args.answers.map((a) => ({
+      url,
+      inLanguage: lang,
+      dateCreated: args.dateCreated,
+      author: { "@type": "Organization", name: "WakeelyPro", url: args.siteUrl },
+      acceptedAnswer: args.answers[0]
+        ? {
+            "@type": "Answer",
+            text: args.answers[0].body,
+            url: args.answers[0].url ?? url,
+            dateCreated: args.answers[0].dateCreated,
+            upvoteCount: args.answers[0].upvoteCount,
+            author: {
+              "@type": args.answers[0].authorTitle ? "Person" : "Organization",
+              name: args.answers[0].authorName,
+            },
+            inLanguage: lang,
+          }
+        : undefined,
+      suggestedAnswer: args.answers.slice(1).map((a) => ({
         "@type": "Answer",
         text: a.body,
+        url: a.url ?? url,
+        dateCreated: a.dateCreated,
         upvoteCount: a.upvoteCount,
         author: {
-          "@type": "Person",
+          "@type": a.authorTitle ? "Person" : "Organization",
           name: a.authorName,
-          jobTitle: a.authorTitle,
         },
+        inLanguage: lang,
       })),
     },
   };

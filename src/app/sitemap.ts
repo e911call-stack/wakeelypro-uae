@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/db";
 import { SITE_URL } from "@/lib/site-url";
+import { ARTICLES } from "@/lib/learn-data";
 
 export const dynamic = "force-dynamic";
 
@@ -56,8 +57,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/pricing`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
     // Legal content
     { url: `${base}/library`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${base}/guides`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/learn`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/easy-law`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/expats`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/partners`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
     { url: `${base}/services`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/contracts`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
+    ...ARTICLES.map((a) => ({
+      url: `${base}/learn/${a.slug}`,
+      lastModified: now,
+      changeFrequency: "monthly" as const,
+      priority: 0.75,
+    })),
     // Q&A
     { url: `${base}/questions`, lastModified: now, changeFrequency: "daily", priority: 0.95 },
     { url: `${base}/questions/ask`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },

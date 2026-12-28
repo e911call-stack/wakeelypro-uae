@@ -20,31 +20,47 @@ import { SITE_URL } from "@/lib/site-url";
  * URLs) are blocked to prevent crawl budget waste on filter permutations.
  * /attorney (the attorney workspace shell) is blocked entirely.
  */
+const DISALLOW = [
+  // API (the public read-only Q&A feed is allowlisted by longer-path match)
+  "/api/",
+  // Admin + Attorney + User dashboards (all auth-gated)
+  "/admin/",
+  "/attorney/",
+  "/app/",
+  "/dashboard/",
+  "/lawyer/",
+  // User-specific data routes (auth-gated, contain private legal info)
+  "/matters/",
+  "/consultations/",
+  "/appointments/",
+  // Filter-permutation crawl budget waste
+  "/lawyers?*",
+];
+
+const AI_USER_AGENTS = [
+  "GPTBot",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "ClaudeBot",
+  "anthropic-ai",
+  "PerplexityBot",
+  "Google-Extended",
+  "Applebot-Extended",
+];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
-        disallow: [
-          // API
-          "/api/",
-          // Admin + Attorney + User dashboards (all auth-gated)
-          "/admin/",
-          "/attorney/",
-          "/app/",
-          "/dashboard/",
-          "/lawyer/",
-          // User-specific data routes (auth-gated, contain private legal info)
-          "/matters/",
-          "/consultations/",
-          "/appointments/",
-          // /intake is a PUBLIC conversion page (has title, description, canonical,
-          // and server-rendered content). It's in the sitemap and indexable.
-          // Filter-permutation crawl budget waste
-          "/lawyers?*",
-        ],
+        allow: ["/", "/llms.txt", "/llms-full.txt", "/api/public/questions"],
+        disallow: DISALLOW,
       },
+      ...AI_USER_AGENTS.map((userAgent) => ({
+        userAgent,
+        allow: ["/questions", "/llms.txt", "/llms-full.txt", "/api/public/questions"],
+        disallow: DISALLOW,
+      })),
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
     host: SITE_URL,

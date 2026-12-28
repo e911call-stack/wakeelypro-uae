@@ -112,15 +112,25 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // The original question may contain phone numbers, names, addresses that
   // must never be indexed by search engines.
   const safeDescription = q.seoDescription ?? (q.normalizedQuestion ?? q.originalQuestion).slice(0, 155);
+  const url = `${SITE_URL}/questions/${q.slug}`;
   return {
     title: q.seoTitle ?? q.title,
     description: safeDescription,
+    alternates: { canonical: q.canonicalUrl ?? url },
     openGraph: {
       title: q.seoTitle ?? q.title,
       description: safeDescription,
       type: "article",
+      url,
+      siteName: "WakeelyPro",
+      locale: "ar_AE",
     },
-    alternates: { canonical: q.canonicalUrl ?? `/questions/${q.slug}` },
+    twitter: {
+      card: "summary_large_image",
+      title: q.seoTitle ?? q.title,
+      description: safeDescription,
+    },
+    robots: { index: true, follow: true },
   };
 }
 
@@ -143,19 +153,23 @@ export default async function QuestionDetailPage({ params }: PageProps) {
   // Compliance: lawyer-authored answers are hidden unless explicitly re-enabled.
   const visibleAnswers = question.answers.filter((a) => LAWYER_ANSWERS_ENABLED || !a.lawyer);
 
-  const jsonLd = buildQuestionJsonLd({
+    const jsonLd = buildQuestionJsonLd({
     title: question.title,
     // Use the normalized (PII-redacted) question text for JSON-LD structured
-    // data — the raw originalQuestion may contain PII that would be indexed
+    // data - the raw originalQuestion may contain PII that would be indexed
     // by search engines via the QAPage schema.
     body: question.normalizedQuestion ?? question.originalQuestion,
     slug: question.slug,
     answers: visibleAnswers.map((a) => ({
       body: a.body,
-      authorName: a.lawyer?.user?.name ?? (a.answerType === "editorial" ? "فريق التحرير القانوني" : "الذكاء الاصطناعي"),
+      authorName: a.lawyer?.user?.name ?? (a.answerType === "editorial" ? "WakeelyPro Legal Editorial" : "WakeelyPro AI"),
       upvoteCount: a.helpfulVotes,
+      dateCreated: a.createdAt.toISOString(),
     })),
     siteUrl: SITE_URL,
+    dateCreated: question.createdAt.toISOString(),
+    dateModified: question.updatedAt.toISOString(),
+    language: "ar",
   });
 
   return (

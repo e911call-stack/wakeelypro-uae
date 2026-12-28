@@ -36,13 +36,13 @@ const nextConfig = {
       // a proxy preserves the Host header).
       //
       // PREREQUISITE: the user must add a DNS CNAME record:
-      //   www.wakeelypro.ae → cname.vercel-dns.com
+      //   www.uae.wakeelypro.com → cname.vercel-dns.com
       // Once DNS resolves, Vercel auto-issues the SSL cert + 308-redirects
       // www→non-www at the edge. This next.config rule is the safety net.
       {
         source: "/:path*",
-        has: [{ type: "host", value: "www.wakeelypro.ae" }],
-        destination: "https://wakeelypro.ae/:path*",
+        has: [{ type: "host", value: "www.uae.wakeelypro.com" }],
+        destination: "https://uae.wakeelypro.com/:path*",
         permanent: true,
       },
       // Phase 2 (User Legal Command Center): migrated the 3 user-scoped pages
