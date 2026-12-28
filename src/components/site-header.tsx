@@ -229,8 +229,8 @@ export function SiteHeader() {
             <Image
               src="/logo.png"
               alt="WakeelyPro"
-              width={120}
-              height={24}
+              width={187}
+              height={40}
               className="h-7 w-auto object-contain"
               priority
             />
@@ -416,9 +416,9 @@ export function SiteHeader() {
             <Image
               src="/logo.png"
               alt="WakeelyPro"
-              width={140}
+              width={187}
               height={40}
-              className="h-10 w-auto object-contain xl:h-12"
+              className="h-7 w-auto object-contain xl:h-9"
               priority
             />
           </Link>

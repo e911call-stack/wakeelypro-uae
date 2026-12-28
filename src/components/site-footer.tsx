@@ -93,8 +93,8 @@ export function SiteFooter() {
               <Image
                 src="/logo.png"
                 alt="WakeelyPro"
-                width={150}
-                height={30}
+                width={187}
+                height={40}
                 className="h-9 w-auto object-contain"
                 priority
               />
