@@ -70,7 +70,6 @@
     "react": "^19.3.1",
     "react-day-picker": "^9.0.0",
     "react-dom": "^19.3.1",
-    "resend": "^4.0.0",
     "sanitize-html": "^2.18.2",
     "server-only": "^0.0.1",
     "tailwind-merge": "^2.5.4",
