@@ -298,7 +298,7 @@ export function QuestionsExplorer({
                 key={s}
                 type="button"
                 onClick={() => applySuggestion(s)}
-                className="rounded-full border border-ink-200 bg-white px-3 py-1 text-xs font-medium text-ink-600 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                className="min-h-11 rounded-full border border-ink-200 bg-white px-4 text-xs font-medium text-ink-600 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
               >
                 {s}
               </button>
@@ -318,7 +318,7 @@ export function QuestionsExplorer({
                 aria-pressed={active}
                 onClick={() => selectTopic(t?.key ?? null)}
                 className={cn(
-                  "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+                  "min-h-11 shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors",
                   active
                     ? "border-brand-600 bg-brand-600 text-white"
                     : "border-ink-200 bg-white text-ink-700 hover:bg-ink-50",

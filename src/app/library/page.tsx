@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { permanentRedirect } from "next/navigation";
-import { MessageSquare } from "lucide-react";
+import { ChevronLeft, MessageSquare } from "lucide-react";
 import { LibrarySearchBox } from "@/components/library/library-search-box";
 import { buildLibraryIndex } from "@/lib/library-index";
 import { searchLibrary } from "@/lib/library-search";
@@ -56,6 +56,16 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
 
       <LibrarySearchBox docs={docs} locale={locale} initialQuery={query} />
 
+      {!query && (
+        <nav aria-label={t("المواضيع", "Topics")} className="-mt-3 mb-5 flex gap-2 overflow-x-auto pb-2 md:hidden">
+          {TOPIC_LIST.filter((topic) => LIBRARY_PAGES.some((p) => p.topic === topic.key)).map((topic) => (
+            <a key={topic.key} href={`#${topic.key}`} className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-ink-200 bg-white px-4 text-xs font-semibold text-ink-700">
+              {topic[locale]}
+            </a>
+          ))}
+        </nav>
+      )}
+
       {query ? (
         <section aria-live="polite">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -94,13 +104,14 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                 <ul className="mt-3 divide-y divide-ink-100">
                   {pages.map((page) => (
                     <li key={page.slug}>
-                      <Link href={pageHref(page)} className="block py-3 text-sm font-semibold leading-7 text-ink-700 hover:text-brand-700">
+                      <Link href={pageHref(page)} className="flex items-center justify-between gap-3 py-3 text-sm font-semibold leading-7 text-ink-700 hover:text-brand-700">
                         {content(page).title[locale]}
+                        <ChevronLeft aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-400 ltr:rotate-180" />
                       </Link>
                     </li>
                   ))}
                 </ul>
-                <Link href={`/questions?topic=${topic.key}`} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline">
+                <Link href={`/questions?topic=${topic.key}`} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline">
                   <MessageSquare className="h-3.5 w-3.5" />
                   {t("أسئلة في هذا الموضوع", "Questions on this topic")}
                 </Link>

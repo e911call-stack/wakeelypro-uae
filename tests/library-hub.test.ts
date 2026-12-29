@@ -47,7 +47,7 @@ function walk(dir: string): string[] {
 
 describe("regression guards", () => {
   it("no source file links to the old lists or tabs", () => {
-    const offenders = walk(join(process.cwd(), "src")).filter((f) => !f.endsWith("middleware.ts") &&
+    const offenders = walk(join(process.cwd(), "src")).filter((f) => !f.endsWith("middleware.ts") && !f.endsWith("legal-entry-gate.tsx") &&
       /(["'`])\/(learn|guides|easy-law)(["'`?])|library\?tab=/.test(readFileSync(f, "utf8")),
     );
     expect(offenders.map((f) => f.replace(process.cwd(), ""))).toEqual([]);

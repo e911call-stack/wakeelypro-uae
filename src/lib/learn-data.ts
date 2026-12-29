@@ -116,8 +116,8 @@ export const ARTICLES: LearnArticle[] = [
     slug: "uae-rental-registration-ejari-tawtheeq",
     category: "rental",
     title: {
-      ar: "تسجيل عقد الإيجار في الإمارات: إيجاري في دبي وتوثيق في أبوظبي",
-      en: "Registering your lease in the UAE: Ejari in Dubai, Tawtheeq in Abu Dhabi",
+      ar: "كيف أسجّل عقد إيجاري في دبي أو أبوظبي؟",
+      en: "How do I register my lease in Dubai or Abu Dhabi?",
     },
     excerpt: {
       ar: "متى يجب تسجيل عقد الإيجار، وأي جهة تختص بنزاعاته في كل إمارة، وكيف تحفظ حقك بالإثبات.",
@@ -182,8 +182,8 @@ export const ARTICLES: LearnArticle[] = [
     slug: "uae-traffic-law-14-2024-basics",
     category: "traffic",
     title: {
-      ar: "قانون تنظيم السير والمرور الجديد (14/2024): ما الذي يجب معرفته؟",
-      en: "The new Traffic Regulation Law (14/2024): what you must know",
+      ar: "ما الذي يجب أن أعرفه عن قانون المرور الجديد؟",
+      en: "What should I know about the new traffic law?",
     },
     excerpt: {
       ar: "إطار القانون الاتحادي الجديد لتنظيم السير والمرور، والتزامات مستخدمي الطريق وعقوبة إساءة استعمال اللوحات.",
@@ -240,8 +240,8 @@ export const ARTICLES: LearnArticle[] = [
     slug: "uae-family-law-map",
     category: "family",
     title: {
-      ar: "خريطة الأحوال الشخصية في الإمارات: اتحادي ومدني ومحلي",
-      en: "UAE personal-status map: federal, civil, and local",
+      ar: "لدي مسألة أحوال شخصية — أي قانون ينطبق عليّ؟",
+      en: "I have a family matter — which law applies to me?",
     },
     excerpt: {
       ar: "المرسوم بقانون 41/2024 مرجعاً عاماً، و41/2022 للأحوال الشخصية المدنية لغير المسلمين، وقانون أبوظبي 14/2021 للزواج المدني في الإمارة.",

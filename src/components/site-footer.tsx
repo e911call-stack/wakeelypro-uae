@@ -40,7 +40,7 @@ function FooterLink({
   children: ReactNode;
   external?: boolean;
 }) {
-  const cls = "text-sm text-ink-600 transition-colors hover:text-brand-700";
+  const cls = "inline-flex min-h-11 items-center text-sm text-ink-600 transition-colors hover:text-brand-700";
   if (external) {
     return (
       <li>
@@ -115,13 +115,13 @@ export function SiteFooter() {
               <Feature icon={Zap} label={t.footer.features.speed} />
             </div>
 
-            <p className="mt-6 max-w-sm text-[11px] leading-5 text-ink-400">
+            <p className="mt-6 max-w-sm text-xs leading-6 text-ink-600">
               {t.footer.notLawFirm}
             </p>
-            <p className="mt-2 max-w-sm text-[11px] leading-5 text-ink-400">
-              {t.footer.disclaimerNotice}
+            <p className="mt-2 max-w-sm text-xs leading-6 text-ink-600">
+              <strong className="font-semibold">{t.footer.automatedAnswers}</strong> {t.footer.disclaimerNotice}
             </p>
-            <p className="mt-2 max-w-sm text-[11px] leading-5 text-ink-400">
+            <p className="mt-2 max-w-sm text-xs leading-6 text-ink-600">
               {t.footer.directoryDisclaimer}
             </p>
           </div>
@@ -133,7 +133,7 @@ export function SiteFooter() {
           >
             <ColumnTitle>{t.footer.product}</ColumnTitle>
             <TitleDash />
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-2">
               <FooterLink href="/services">{t.footer.services}</FooterLink>
               <FooterLink href="/pricing">{t.nav.pricing}</FooterLink>
               <FooterLink href="/library">{t.nav.learn}</FooterLink>
@@ -150,7 +150,7 @@ export function SiteFooter() {
           >
             <ColumnTitle>{t.footer.legal}</ColumnTitle>
             <TitleDash />
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-2">
               <FooterLink href="/legal/terms">{t.footer.terms}</FooterLink>
               <FooterLink href="/legal/privacy">{t.footer.privacy}</FooterLink>
               <FooterLink href="/legal/disclaimer">{t.footer.disclaimer}</FooterLink>

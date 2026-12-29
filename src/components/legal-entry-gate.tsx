@@ -1,11 +1,23 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useLocale } from "@/lib/locale-provider";
 import { getDisclaimerAccepted, setDisclaimerAccepted } from "@/lib/disclaimer";
 import { ShieldCheck, Lock } from "lucide-react";
 
+// Pages people only read get a small notice instead of the blocking pop-up.
+// Sign-up and the tools still require the tick box.
+const READING_PAGES = ["/library", "/guides", "/learn", "/easy-law", "/questions", "/legal"];
+export function isReadingPage(pathname: string): boolean {
+  if (pathname === "/questions/ask") return false;
+  return pathname === "/" || READING_PAGES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+}
+
 export function LegalEntryGate() {
+  const pathname = usePathname();
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const { locale, t: dict } = useLocale();
   const t = (ar: string, en: string) => locale === "ar" ? ar : en;
   const [showGate, setShowGate] = useState(false);
@@ -15,6 +27,9 @@ export function LegalEntryGate() {
 
   useEffect(() => {
     setMounted(true);
+    try {
+      setNoticeClosed(sessionStorage.getItem("wp.readingNotice") === "closed");
+    } catch {}
     if (!getDisclaimerAccepted()) {
       setShowGate(true);
     }
@@ -30,6 +45,30 @@ export function LegalEntryGate() {
   };
 
   if (!mounted || !showGate) return null;
+
+  if (isReadingPage(pathname)) {
+    if (noticeClosed) return null;
+    // Closing hides the notice; it is not recorded as agreement.
+    const closeNotice = () => {
+      setNoticeClosed(true);
+      try {
+        sessionStorage.setItem("wp.readingNotice", "closed");
+      } catch {}
+    };
+    return (
+      <div role="note" className="fixed inset-x-3 bottom-20 z-[60] mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-ink-200 bg-white p-3 shadow-xl md:bottom-4">
+        <p className="flex-1 text-xs leading-6 text-ink-700">
+          {t("معلومات قانونية عامة، وليست استشارة قانونية.", "General legal information, not legal advice.")}{" "}
+          <Link href="/legal/disclaimer" className="font-semibold text-brand-700 underline">
+            {t("إخلاء المسؤولية", "Disclaimer")}
+          </Link>
+        </p>
+        <button type="button" onClick={closeNotice} className="min-h-11 shrink-0 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white">
+          {t("حسناً", "OK")}
+        </button>
+      </div>
+    );
+  }
 
   if (locked) {
     return (
