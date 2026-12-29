@@ -136,7 +136,7 @@ export function SiteFooter() {
             <ul className="mt-4 space-y-2.5">
               <FooterLink href="/services">{t.footer.services}</FooterLink>
               <FooterLink href="/pricing">{t.nav.pricing}</FooterLink>
-              <FooterLink href="/library?tab=guides">{t.footer.userGuide}</FooterLink>
+              <FooterLink href="/library">{t.nav.learn}</FooterLink>
               <FooterLink href="/expats">{t.nav.expats}</FooterLink>
               <FooterLink href="/questions">{t.nav.qa}</FooterLink>
               <FooterLink href="/lawyers">{t.nav.lawyers}</FooterLink>

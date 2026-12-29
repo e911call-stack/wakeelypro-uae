@@ -11,34 +11,17 @@ import {
   CheckCircle2,
   AlertTriangle,
   ListChecks,
-  GavelIcon,
-  Briefcase,
-  Wallet,
-  Coins,
-  ShoppingBag,
-  ShieldCheck as ShieldIcon,
-  MessageSquareWarning,
+  MessageSquare,
 } from "lucide-react";
-import {
-  GUIDES,
-  GUIDE_CATEGORIES,
-  getGuideBySlug,
-  getGuidesByCategory,
-  type GuideCategory,
-} from "@/lib/guides-data";
+import { GUIDES, getGuideBySlug } from "@/lib/guides-data";
 import type { Metadata } from "next";
 import { GuideContent, SeverityBadge } from "@/components/guide-content";
 import { GuideInfographic } from "@/components/guide-infographic";
-
-const ICONS: Record<GuideCategory, typeof GavelIcon> = {
-  court: GavelIcon,
-  labor: Briefcase,
-  financial: Wallet,
-  debts: Coins,
-  consumer: ShoppingBag,
-  guarantee: ShieldIcon,
-  complaints: MessageSquareWarning,
-};
+import { LawBehind } from "@/components/library/law-behind";
+import { getInfographicBySlug } from "@/lib/infographics";
+import { getArticleBySlug } from "@/lib/learn-data";
+import { LIBRARY_PAGES, findPage } from "@/lib/library";
+import { topicByKey } from "@/lib/topics";
 
 export async function generateStaticParams() {
   return GUIDES.map((g) => ({ slug: g.slug }));
@@ -55,6 +38,7 @@ export async function generateMetadata({
   return {
     title: `${guide.title.ar} | WakeelyPro`,
     description: guide.excerpt.ar,
+    alternates: { canonical: `/guides/${slug}` },
   };
 }
 
@@ -79,33 +63,33 @@ export default async function GuideDetailPage({
 
   if (!guide) notFound();
 
-  const category = GUIDE_CATEGORIES.find((c) => c.key === guide.category);
-  const CatIcon = ICONS[guide.category];
-  const relatedGuides = getGuidesByCategory(guide.category).filter(
-    (g) => g.slug !== guide.slug
-  );
+  const page = findPage("guide", guide.slug);
+  const topic = topicByKey(page?.topic ?? "other");
+  const topicName = locale === "ar" ? topic.ar : topic.en;
+  const visual = page?.visual ? getInfographicBySlug(page.visual) : undefined;
+  const visualSrc = visual?.image ?? guide.infographic;
+  const article = page?.article ? getArticleBySlug(page.article) : undefined;
+  const relatedGuides = LIBRARY_PAGES.filter(
+    (p) => p.kind === "guide" && p.topic === topic.key && p.slug !== guide.slug,
+  ).flatMap((p) => GUIDES.filter((g) => g.slug === p.slug));
 
   return (
     <div className="container-page max-w-4xl py-10">
       {/* Breadcrumb */}
       <nav className="mb-6 flex items-center gap-2 text-xs text-ink-500">
-        <Link href="/library?tab=guides" className="hover:text-brand-700">
-          {t("الأدلة العملية", "Practical Guides")}
+        <Link href="/library" className="hover:text-brand-700">
+          {t("الأدلة القانونية", "Legal Guides")}
         </Link>
         <ArrowLeft className="h-3 w-3 rtl:rotate-180" />
         <span className="text-ink-800">
-          {category ? (locale === "ar" ? category.ar : category.en) : ""}
+          {topicName}
         </span>
       </nav>
 
       {/* Header */}
       <div className="mb-8">
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          {category && (
-            <Badge tone="info" icon={<CatIcon className="h-3 w-3" />}>
-              {locale === "ar" ? category.ar : category.en}
-            </Badge>
-          )}
+          <Badge tone="info">{topicName}</Badge>
           <SeverityBadge severity={guide.severity} />
           {guide.lawyerRequired && (
             <Badge tone="warning" icon={<AlertTriangle className="h-3 w-3" />}>
@@ -133,10 +117,10 @@ export default async function GuideDetailPage({
       </div>
 
       {/* Infographic — full width above the grid if available */}
-      {guide.infographic && (
+      {visualSrc && (
         <div id="guide-infographic-anchor">
           <GuideInfographic
-            src={guide.infographic}
+            src={visualSrc}
             alt={locale === "ar" ? guide.title.ar : guide.title.en}
             slug={guide.slug}
             locale={locale as "ar" | "en"}
@@ -166,6 +150,16 @@ export default async function GuideDetailPage({
             </ul>
           </div>
 
+          {article && <LawBehind article={article} locale={locale as "ar" | "en"} />}
+
+          <Link
+            href={`/questions?topic=${topic.key}`}
+            className="mt-6 flex items-center gap-2 rounded-2xl border border-ink-200 bg-white p-4 text-sm font-semibold text-brand-700 hover:border-brand-300"
+          >
+            <MessageSquare className="h-4 w-4" />
+            {t("أسئلة وأجوبة حول", "Questions and answers about")} {topicName}
+          </Link>
+
           {/* Referral reasons */}
           {guide.referralReasons.length > 0 && (
             <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/50 p-6">
@@ -187,7 +181,7 @@ export default async function GuideDetailPage({
           {/* Back to guides */}
           <div className="mt-8">
             <Link
-              href="/library?tab=guides"
+              href="/library"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"
             >
               <ArrowRight className="h-4 w-4" />
@@ -198,32 +192,6 @@ export default async function GuideDetailPage({
 
         {/* Sidebar */}
         <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-          {/* Category card */}
-          {category && (
-            <Card>
-              <CardBody className="p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <CatIcon className="h-4 w-4 text-brand-600" />
-                  <span className="text-sm font-bold text-ink-900">
-                    {locale === "ar" ? category.ar : category.en}
-                  </span>
-                </div>
-                <p className="text-xs text-ink-500">
-                  {t(
-                    `${getGuidesByCategory(guide.category).length} دليل في هذا التصنيف`,
-                    `${getGuidesByCategory(guide.category).length} guide${getGuidesByCategory(guide.category).length !== 1 ? "s" : ""} in this category`
-                  )}
-                </p>
-                <Link
-                  href={`/library?tab=guides&cat=${guide.category}`}
-                  className="mt-3 block text-center rounded-xl border border-ink-200 bg-ink-50 px-3 py-2 text-xs font-semibold text-ink-700 transition-colors hover:bg-brand-50 hover:text-brand-700"
-                >
-                  {t("عرض الكل", "View all")}
-                </Link>
-              </CardBody>
-            </Card>
-          )}
-
           {/* Related guides */}
           {relatedGuides.length > 0 && (
             <Card>
@@ -239,7 +207,7 @@ export default async function GuideDetailPage({
                         className="group flex items-start gap-2 rounded-lg p-1.5 transition-colors hover:bg-ink-50"
                       >
                         <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink-100 text-[10px] font-bold text-ink-500">
-                          {GUIDES.indexOf(rg) + 1}
+                          {relatedGuides.indexOf(rg) + 1}
                         </span>
                         <span className="text-xs leading-5 text-ink-700 group-hover:text-brand-700">
                           {locale === "ar" ? rg.title.ar : rg.title.en}

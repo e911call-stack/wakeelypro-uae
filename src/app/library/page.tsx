@@ -1,28 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ArticlesPanel } from "@/components/library/articles-panel";
-import { GuidesPanel } from "@/components/library/guides-panel";
-import { UnderstandPanel } from "@/components/library/understand-panel";
+import { permanentRedirect } from "next/navigation";
+import { MessageSquare } from "lucide-react";
 import { LibrarySearchBox } from "@/components/library/library-search-box";
 import { buildLibraryIndex } from "@/lib/library-index";
 import { searchLibrary } from "@/lib/library-search";
-import {
-  LIBRARY_TABS,
-  LIBRARY_TAB_LABELS,
-  libraryHref,
-  parseLibraryTab,
-  type LibraryTab,
-} from "@/lib/library";
+import { getGuideBySlug } from "@/lib/guides-data";
+import { getArticleBySlug } from "@/lib/learn-data";
+import { LIBRARY_PAGES, pageHref, visualHref, type LibraryPageEntry } from "@/lib/library";
+import { TOPIC_LIST, topicByKey } from "@/lib/topics";
 
 export const metadata: Metadata = {
-  title: "المكتبة القانونية | WakeelyPro",
-  description:
-    "المكتبة القانونية: شروحات بصرية، أدلة خطوة بخطوة، ومقالات تشرح حقوقك في القانون الإماراتي.",
+  title: "الأدلة القانونية | WakeelyPro",
+  description: "أدلة عملية تشرح حقوقك وخطواتك في القانون الإماراتي، مرتبة حسب الموضوع.",
   alternates: { canonical: "/library" },
 };
 
 type SP = { [key: string]: string | string[] | undefined };
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 async function getLocale(): Promise<"ar" | "en"> {
   try {
@@ -33,57 +29,54 @@ async function getLocale(): Promise<"ar" | "en"> {
   }
 }
 
-const TAB_ORDER: LibraryTab[] = [...LIBRARY_TABS];
+function content(page: LibraryPageEntry) {
+  return (page.kind === "guide" ? getGuideBySlug(page.slug) : getArticleBySlug(page.slug))!;
+}
 
-const TYPE_LABEL = {
-  guide: { ar: "ماذا أفعل؟", en: "What do I do?" },
-  infographic: { ar: "افهم القانون", en: "Understand the law" },
-  article: { ar: "المقالات", en: "Articles" },
-} as const;
-
-export default async function LibraryPage({
-  searchParams,
-}: {
-  searchParams: Promise<SP>;
-}) {
-  const locale = await getLocale();
+export default async function LibraryPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const tab = parseLibraryTab(sp.tab);
-  const rawQuery = Array.isArray(sp.q) ? sp.q[0] : sp.q;
-  const query = (rawQuery ?? "").trim();
+  // Shared links to a single visual, from the old tabbed library.
+  const oldVisual = visualHref(first(sp.infographic));
+  if (oldVisual) permanentRedirect(oldVisual);
 
+  const locale = await getLocale();
+  const t = (ar: string, en: string) => (locale === "ar" ? ar : en);
+  const query = (first(sp.q) ?? "").trim();
   const docs = buildLibraryIndex();
   const results = query ? searchLibrary(docs, query, 60) : [];
 
   return (
     <div className="container-page overflow-x-hidden py-8 sm:py-10">
+      <header className="mb-6 text-center">
+        <h1 className="text-2xl font-extrabold text-ink-900 sm:text-3xl">{t("الأدلة القانونية", "Legal Guides")}</h1>
+        <p className="mt-2 text-sm text-ink-600">
+          {t("اختر موضوع مشكلتك لتعرف حقوقك وخطوتك التالية.", "Pick your problem to see your rights and your next step.")}
+        </p>
+      </header>
+
       <LibrarySearchBox docs={docs} locale={locale} initialQuery={query} />
 
       {query ? (
         <section aria-live="polite">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-extrabold text-ink-900">
-              {locale === "ar"
-                ? `نتائج البحث عن «${query}» (${results.length})`
-                : `Results for “${query}” (${results.length})`}
+              {t(`نتائج البحث عن «${query}» (${results.length})`, `Results for “${query}” (${results.length})`)}
             </h2>
             <Link href="/library" className="text-sm font-semibold text-brand-700 hover:underline">
-              {locale === "ar" ? "مسح البحث" : "Clear search"}
+              {t("مسح البحث", "Clear search")}
             </Link>
           </div>
           {results.length === 0 ? (
             <p className="rounded-2xl bg-ink-50 p-6 text-center text-sm text-ink-600">
-              {locale === "ar"
-                ? "لم نجد نتائج. جرّب كلمة أخرى، أو تصفّح الأقسام أدناه."
-                : "No results. Try another word, or browse the sections below."}
+              {t("لم نجد نتائج. جرّب كلمة أخرى.", "No results. Try another word.")}
             </p>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {results.map(({ doc }) => (
                 <li key={doc.id}>
                   <Link href={doc.href} className="block rounded-2xl border border-ink-200 bg-white p-4 hover:border-brand-300">
-                    <span className="block text-xs font-semibold text-brand-700">{TYPE_LABEL[doc.type][locale]}</span>
-                    <span className="mt-1 block font-bold text-ink-900">{locale === "ar" ? doc.title.ar : doc.title.en}</span>
+                    <span className="block text-xs font-semibold text-brand-700">{topicByKey(doc.topic)[locale]}</span>
+                    <span className="mt-1 block font-bold text-ink-900">{doc.title[locale]}</span>
                   </Link>
                 </li>
               ))}
@@ -91,36 +84,38 @@ export default async function LibraryPage({
           )}
         </section>
       ) : (
-        <>
-          <nav
-            aria-label={locale === "ar" ? "أقسام المكتبة القانونية" : "Legal library sections"}
-            className="mx-auto mb-8 flex max-w-3xl flex-wrap justify-center gap-2 rounded-2xl bg-ink-50 p-1.5"
-          >
-            {TAB_ORDER.map((key) => {
-              const active = key === tab;
-              const label = LIBRARY_TAB_LABELS[key][locale];
-              return (
-                <Link
-                  key={key}
-                  href={libraryHref(key)}
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    active
-                      ? "rounded-xl bg-white px-4 py-2 text-sm font-bold text-brand-700 shadow-sm"
-                      : "rounded-xl px-4 py-2 text-sm font-semibold text-ink-600 hover:text-brand-700"
-                  }
-                >
-                  {label}
+        <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
+          {TOPIC_LIST.map((topic) => {
+            const pages = LIBRARY_PAGES.filter((p) => p.topic === topic.key);
+            if (pages.length === 0) return null;
+            return (
+              <section key={topic.key} id={topic.key} className="scroll-mt-24 rounded-2xl border border-ink-200 bg-white p-5">
+                <h2 className="text-lg font-extrabold text-ink-900">{topic[locale]}</h2>
+                <ul className="mt-3 divide-y divide-ink-100">
+                  {pages.map((page) => (
+                    <li key={page.slug}>
+                      <Link href={pageHref(page)} className="block py-3 text-sm font-semibold leading-7 text-ink-700 hover:text-brand-700">
+                        {content(page).title[locale]}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link href={`/questions?topic=${topic.key}`} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline">
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  {t("أسئلة في هذا الموضوع", "Questions on this topic")}
                 </Link>
-              );
-            })}
-          </nav>
-
-          {tab === "understand" && <UnderstandPanel searchParams={searchParams} />}
-          {tab === "guides" && <GuidesPanel searchParams={searchParams} />}
-          {tab === "articles" && <ArticlesPanel searchParams={searchParams} />}
-        </>
+              </section>
+            );
+          })}
+        </div>
       )}
+
+      <p className="mx-auto mt-8 max-w-3xl text-center text-xs leading-6 text-ink-500">
+        {t(
+          "هذه الأدلة للتوعية العامة ولا تغني عن مراجعة النص القانوني النافذ أو استشارة محامٍ مرخّص.",
+          "These guides are for general awareness and do not replace the law in force or advice from a licensed lawyer.",
+        )}
+      </p>
     </div>
   );
 }

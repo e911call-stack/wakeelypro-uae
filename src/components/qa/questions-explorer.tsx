@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import {ArrowLeft, ArrowRight, ChevronDown, MessageSquare, Scale, Search, X} from "lucide-react";
+import {ArrowLeft, ArrowRight, MessageSquare, Search, X} from "lucide-react";
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {cn, formatRelativeTime} from "@/lib/utils";
+import {TOPIC_LIST, topicByKey, topicForArea, type TopicKey} from "@/lib/topics";
 
 export interface QuestionListItem {
   id: string;
@@ -24,21 +25,12 @@ export interface QuestionListItem {
   aiSummary: string | null;
 }
 
-export interface AreaOption {
-  id: string;
-  slug: string;
-  nameAr: string;
-  nameEn: string;
-  count: number;
-}
-
 interface ExplorerProps {
   initialQuestions: QuestionListItem[];
   initialTotal: number;
   initialQ: string;
-  initialAreaId: string | null;
+  initialTopic: TopicKey | null;
   initialPage: number;
-  areas: AreaOption[];
 }
 
 const PAGE_SIZE = 12;
@@ -180,18 +172,25 @@ function scoreSearchIndex(idx: SearchIndexItem, toks: string[]): number {
 export function QuestionsExplorer({
   initialQuestions,
   initialQ,
-  initialAreaId,
+  initialTopic,
   initialPage,
-  areas,
 }: ExplorerProps) {
   const dataset = initialQuestions;
   const [query, setQuery] = useState(initialQ);
-  const [areaId, setAreaId] = useState<string | null>(initialAreaId);
+  const [topic, setTopic] = useState<TopicKey | null>(initialTopic);
   const [page, setPage] = useState(initialPage);
-  const [catOpen, setCatOpen] = useState(false);
   const searchBarRef = useRef<HTMLInputElement>(null);
 
-  const activeArea = useMemo(() => areas.find((a) => a.id === areaId), [areas, areaId]);
+  const activeTopic = topic ? topicByKey(topic) : null;
+  // Only topics that actually have questions are offered.
+  const topicCounts = useMemo(() => {
+    const counts = new Map<TopicKey, number>();
+    for (const q of dataset) {
+      const key = topicForArea(q.practiceArea?.slug);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [dataset]);
 
   const index = useMemo<SearchIndexItem[]>(
     () =>
@@ -206,7 +205,7 @@ export function QuestionsExplorer({
 
   const filtered = useMemo(() => {
     let entries = index;
-    if (areaId) entries = entries.filter((e) => e.item.practiceArea?.id === areaId);
+    if (topic) entries = entries.filter((e) => topicForArea(e.item.practiceArea?.slug) === topic);
     const toks = tokensOf(query);
     if (toks.length > 0) {
       const scored = entries
@@ -216,24 +215,23 @@ export function QuestionsExplorer({
       entries = scored.map((x) => x.e);
     }
     return entries.map((e) => e.item);
-  }, [index, areaId, query]);
+  }, [index, topic, query]);
 
   useEffect(() => {
     const s = new URLSearchParams();
-    if (areaId) s.set("practiceAreaId", areaId);
+    if (topic) s.set("topic", topic);
     if (query.trim()) s.set("q", query.trim());
     if (page > 1) s.set("page", String(page));
     const str = s.toString();
     window.history.replaceState(null, "", `/questions${str ? `?${str}` : ""}`);
-  }, [areaId, query, page]);
+  }, [topic, query, page]);
 
   const typeQuery = (v: string) => {
     setQuery(v);
     setPage(1);
   };
-  const selectArea = (id: string | null) => {
-    setAreaId(id);
-    setCatOpen(false);
+  const selectTopic = (key: TopicKey | null) => {
+    setTopic(key);
     setPage(1);
   };
   const applySuggestion = (t: string) => {
@@ -242,7 +240,7 @@ export function QuestionsExplorer({
   };
   const clearAll = () => {
     setQuery("");
-    setAreaId(null);
+    setTopic(null);
     setPage(1);
     searchBarRef.current?.focus();
   };
@@ -258,7 +256,7 @@ export function QuestionsExplorer({
     [filtered, safePage],
   );
 
-  const hasFilters = Boolean(query.trim() || areaId);
+  const hasFilters = Boolean(query.trim() || topic);
 
   return (
     <div>
@@ -267,41 +265,15 @@ export function QuestionsExplorer({
           className={cn(
             "flex items-center gap-2 rounded-full border bg-ink-50/90 py-2 pl-3 shadow-sm transition-all sm:gap-3 sm:pl-4",
             "focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-100",
-            catOpen && "border-brand-400 bg-white ring-4 ring-brand-100",
             "hover:border-ink-300",
           )}
         >
-          <button
-            type="button"
-            onClick={() => setCatOpen((o) => !o)}
-            aria-haspopup="listbox"
-            aria-expanded={catOpen}
-            title={areaId && activeArea ? activeArea.nameAr : "اختر تصنيفاً"}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold transition-colors",
-              areaId && activeArea
-                ? "bg-brand-600 text-white hover:bg-brand-700"
-                : "bg-ink-100 text-ink-700 hover:bg-ink-200",
-            )}
-          >
-            <Scale className="h-4 w-4 shrink-0" />
-            <span className="max-w-[110px] truncate sm:max-w-[140px]">
-              {areaId && activeArea ? activeArea.nameAr : "كل التصنيفات"}
-            </span>
-            <ChevronDown
-              className={cn("h-4 w-4 shrink-0 transition-transform", catOpen && "rotate-180")}
-            />
-          </button>
-          <span className="h-6 w-px shrink-0 bg-ink-200" />
           <Search className="h-5 w-5 shrink-0 text-ink-400" />
           <input
             ref={searchBarRef}
             type="text"
             value={query}
             onChange={(e) => typeQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setCatOpen(false);
-            }}
             placeholder="ابحث عن مسألة قانونية… (مثال: إخلاء مستأجر، رواتب متأخرة، حضانة الأطفال)"
             aria-label="ابحث عن سؤال قانوني"
             className="w-full bg-transparent text-base text-ink-900 outline-none placeholder:text-ink-400"
@@ -317,60 +289,6 @@ export function QuestionsExplorer({
             </button>
           )}
 
-          {catOpen && (
-            <>
-              <div className="fixed inset-0 z-30" onClick={() => setCatOpen(false)} />
-              <div
-                role="listbox"
-                className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-ink-200 bg-white p-1.5 shadow-xl"
-              >
-                <div className="max-h-72 overflow-y-auto">
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={!areaId}
-                    onClick={() => selectArea(null)}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                      !areaId ? "bg-brand-50 text-brand-700" : "text-ink-700 hover:bg-ink-50",
-                    )}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className={cn("h-2 w-2 rounded-full", !areaId ? "bg-brand-600" : "bg-ink-200")} />
-                      كل التصنيفات
-                    </span>
-                    <span className={cn("text-xs", !areaId ? "font-bold text-brand-600" : "text-ink-400")}>
-                      {dataset.length}
-                    </span>
-                  </button>
-                  {areas.map((pa) => {
-                    const active = pa.id === areaId;
-                    return (
-                      <button
-                        key={pa.id}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => selectArea(pa.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                          active ? "bg-brand-50 text-brand-700" : "text-ink-700 hover:bg-ink-50",
-                        )}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span className={cn("h-2 w-2 rounded-full", active ? "bg-brand-600" : "bg-ink-200")} />
-                          {pa.nameAr}
-                        </span>
-                        <span className={cn("text-xs", active ? "font-bold text-brand-600" : "text-ink-400")}>
-                          {pa.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
         </div>
         {!query && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -389,28 +307,16 @@ export function QuestionsExplorer({
         )}
       </div>
 
-      {areas.length > 0 && (
-        <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
-          <button
-            type="button"
-            onClick={() => selectArea(null)}
-            className={cn(
-              "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-              !areaId
-                ? "border-brand-600 bg-brand-600 text-white"
-                : "border-ink-200 bg-white text-ink-700 hover:bg-ink-50",
-            )}
-          >
-            الكل
-            <span className="mr-1.5 opacity-70">({dataset.length})</span>
-          </button>
-          {areas.map((pa) => {
-            const active = pa.id === areaId;
+      {dataset.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {[null, ...TOPIC_LIST.filter((t) => topicCounts.get(t.key))].map((t) => {
+            const active = (t?.key ?? null) === topic;
             return (
               <button
-                key={pa.id}
+                key={t?.key ?? "all"}
                 type="button"
-                onClick={() => selectArea(pa.id)}
+                aria-pressed={active}
+                onClick={() => selectTopic(t?.key ?? null)}
                 className={cn(
                   "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                   active
@@ -418,16 +324,12 @@ export function QuestionsExplorer({
                     : "border-ink-200 bg-white text-ink-700 hover:bg-ink-50",
                 )}
               >
-                {pa.nameAr}
-                {pa.count > 0 && <span className="mr-1.5 opacity-70">({pa.count})</span>}
+                {t ? t.ar : "الكل"}
+                <span className="mr-1.5 opacity-70">({t ? topicCounts.get(t.key) : dataset.length})</span>
               </button>
             );
           })}
         </div>
-      )}
-
-      {areaId && !activeArea && (
-        <p className="mb-4 text-xs text-rose-600">التصنيف المحدد غير موجود. اطلع على جميع الأسئلة أدناه.</p>
       )}
 
       <div className="mb-4 flex items-center justify-between gap-3 text-sm">
@@ -438,9 +340,9 @@ export function QuestionsExplorer({
               {" "}مطابق لـ «<span className="font-semibold text-brand-700">{query.trim()}</span>»
             </>
           )}
-          {areaId && activeArea && !query.trim() && (
+          {activeTopic && !query.trim() && (
             <>
-              {" "}في تصنيف «<span className="font-semibold text-brand-700">{activeArea.nameAr}</span>»
+              {" "}في موضوع «<span className="font-semibold text-brand-700">{activeTopic.ar}</span>»
             </>
           )}
         </p>
@@ -463,7 +365,7 @@ export function QuestionsExplorer({
             {hasFilters ? "لا توجد نتائج مطابقة" : "لا توجد أسئلة بعد"}
           </h2>
           <p className="mt-1 text-sm text-ink-600">
-            {hasFilters ? "جرّب كلمات بحث مختلفة أو اختر تصنيفاً آخر." : "كن أول من يطرح سؤالاً قانونياً."}
+            {hasFilters ? "جرّب كلمات بحث مختلفة أو اختر موضوعاً آخر." : "كن أول من يطرح سؤالاً قانونياً."}
           </p>
           {hasFilters && (
             <button

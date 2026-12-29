@@ -121,16 +121,13 @@ export function SiteHeader() {
     {
       title: locale === "ar" ? "المعرفة والتعلم" : "Learn",
       links: [
-        { href: "/library", label: t.nav.learn, desc: locale === "ar" ? "كل ما يشرح القانون في مكان واحد" : "Everything that explains the law, in one place" },
-        { href: "/library?tab=guides", label: t.nav.guides, desc: locale === "ar" ? "أدلة عملية خطوة بخطوة" : "Step-by-step practical guides" },
-        { href: "/library?tab=understand", label: t.nav.easyLaw, desc: locale === "ar" ? "القانون ببساطة" : "Law made simple" },
-        { href: "/expats", label: t.nav.expats, desc: locale === "ar" ? "للمغتربين والأجانب" : "For expats & foreigners" },
+        { href: "/library", label: t.nav.learn, desc: locale === "ar" ? "حقوقك وخطواتك حسب الموضوع" : "Your rights and next steps, by topic" },
+        { href: "/questions", label: t.nav.qa, desc: locale === "ar" ? "أسئلة وإجابات موثّقة" : "Questions & verified answers" },
       ],
     },
     {
-      title: locale === "ar" ? "المجتمع والمحامون" : "Community & lawyers",
+      title: locale === "ar" ? "المحامون" : "Lawyers",
       links: [
-        { href: "/questions", label: t.nav.qa, desc: locale === "ar" ? "أسئلة وإجابات موثّقة" : "Questions & verified answers" },
         { href: "/lawyers", label: t.nav.lawyers, desc: locale === "ar" ? "تصفّح المحامين الموثّقين" : "Browse verified lawyers" },
         { href: "/find-lawyer", label: t.nav.findLawyer, desc: locale === "ar" ? "اعثر على محامٍ مناسب" : "Find the right lawyer" },
       ],
@@ -148,7 +145,7 @@ export function SiteHeader() {
   > = [
     { type: "link", href: "/", label: t.nav.home, icon: Home },
     { type: "link", href: "/expats", label: locale === "ar" ? "المغتربون" : "Expats", icon: Plane },
-    { type: "link", href: "/library", label: locale === "ar" ? "المكتبة" : "Library", icon: BookOpen },
+    { type: "link", href: "/library", label: locale === "ar" ? "الأدلة" : "Guides", icon: BookOpen },
     { type: "link", href: "/intake", label: locale === "ar" ? "حلّل" : "Analyze", icon: Sparkles },
     { type: "menu", label: locale === "ar" ? "القائمة" : "Menu", icon: Menu },
   ];

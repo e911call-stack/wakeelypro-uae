@@ -4,12 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { searchLibrary, type SearchDoc } from "@/lib/library-search";
-
-const TYPE_LABEL: Record<SearchDoc["type"], { ar: string; en: string }> = {
-  guide: { ar: "ماذا أفعل؟", en: "What do I do?" },
-  infographic: { ar: "افهم القانون", en: "Understand the law" },
-  article: { ar: "المقالات", en: "Articles" },
-};
+import { topicByKey } from "@/lib/topics";
 
 /** Search box with a live dropdown of the best matches as the user types. */
 export function LibrarySearchBox({
@@ -48,7 +43,7 @@ export function LibrarySearchBox({
           name="q"
           value={query}
           autoComplete="off"
-          aria-label={t("ابحث في المكتبة القانونية", "Search the legal library")}
+          aria-label={t("ابحث في الأدلة القانونية", "Search the legal guides")}
           placeholder={t("اكتب سؤالك أو كلمة مثل: إيجار، راتب، شيك...", "Type a question or word, e.g. rent, salary, check...")}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -91,7 +86,7 @@ export function LibrarySearchBox({
                 className={`block px-4 py-2.5 text-sm ${i === active ? "bg-brand-50" : "hover:bg-ink-50"}`}
               >
                 <span className="block font-semibold text-ink-900">{locale === "ar" ? s.doc.title.ar : s.doc.title.en}</span>
-                <span className="block text-xs text-ink-500">{TYPE_LABEL[s.doc.type][locale]}</span>
+                <span className="block text-xs text-ink-500">{topicByKey(s.doc.topic)[locale]}</span>
               </Link>
             </li>
           ))}

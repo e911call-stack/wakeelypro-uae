@@ -1,37 +1,45 @@
-// Builds the searchable list of everything in the Legal Library.
+// Builds the searchable list of everything in Legal Guides: one entry per page,
+// including the text of any visual or article merged into it.
 // Server-side only: it reads the content files and returns small plain objects.
-import { ARTICLES } from "@/lib/learn-data";
-import { GUIDES } from "@/lib/guides-data";
-import { INFOGRAPHICS } from "@/lib/infographics";
+import { getArticleBySlug } from "@/lib/learn-data";
+import { getGuideBySlug } from "@/lib/guides-data";
+import { getInfographicBySlug } from "@/lib/infographics";
+import { LIBRARY_PAGES, pageHref } from "@/lib/library";
 import type { SearchDoc } from "@/lib/library-search";
 
 export function buildLibraryIndex(): SearchDoc[] {
-  const articles: SearchDoc[] = ARTICLES.map((a) => ({
-    id: `article:${a.slug}`,
-    type: "article",
-    href: `/learn/${a.slug}`,
-    title: a.title,
-    text: [
-      a.excerpt.ar,
-      a.excerpt.en,
-      a.tags.join(" "),
-      a.keyQuestions.join(" "),
-      a.lawReferences.map((l) => l.name).join(" "),
-    ].join(" "),
-  }));
-  const guides: SearchDoc[] = GUIDES.map((g) => ({
-    id: `guide:${g.slug}`,
-    type: "guide",
-    href: `/guides/${g.slug}`,
-    title: g.title,
-    text: [g.excerpt.ar, g.excerpt.en, g.tags.join(" ")].join(" "),
-  }));
-  const infographics: SearchDoc[] = INFOGRAPHICS.map((i) => ({
-    id: `infographic:${i.slug}`,
-    type: "infographic",
-    href: `/easy-law/${i.slug}`,
-    title: i.title,
-    text: [i.description.ar, i.description.en, i.tags.join(" "), i.topics.map((t) => t.ar).join(" ")].join(" "),
-  }));
-  return [...guides, ...infographics, ...articles];
+  return LIBRARY_PAGES.map((page) => {
+    const guide = page.kind === "guide" ? getGuideBySlug(page.slug) : undefined;
+    const article = getArticleBySlug(page.kind === "article" ? page.slug : (page.article ?? ""));
+    const visual = page.visual ? getInfographicBySlug(page.visual) : undefined;
+    const text = [
+      guide && [guide.excerpt.ar, guide.excerpt.en, ...guide.tags],
+      article && [
+        article.title.ar,
+        article.title.en,
+        article.excerpt.ar,
+        article.excerpt.en,
+        ...article.tags,
+        ...article.keyQuestions,
+        ...article.lawReferences.map((l) => l.name),
+      ],
+      visual && [
+        visual.title.ar,
+        visual.title.en,
+        visual.description.ar,
+        visual.description.en,
+        ...visual.tags,
+        ...visual.topics.map((t) => t.ar),
+      ],
+    ]
+      .flatMap((part) => part || [])
+      .join(" ");
+    return {
+      id: `${page.kind}:${page.slug}`,
+      topic: page.topic,
+      href: pageHref(page),
+      title: (guide ?? article)!.title,
+      text,
+    };
+  });
 }

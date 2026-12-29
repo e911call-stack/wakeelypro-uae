@@ -12,21 +12,21 @@ import {
 const docs: SearchDoc[] = [
   {
     id: "rent",
-    type: "article",
+    topic: "other",
     href: "/learn/rent",
     title: { ar: "حقوق المستأجر في عقد الإيجار", en: "Tenant rights in rent contracts" },
     text: "الإخلاء وزيادة الأجرة والتزامات المالك",
   },
   {
     id: "labor",
-    type: "guide",
+    topic: "other",
     href: "/guides/fired",
     title: { ar: "الفصل التعسفي من العمل", en: "Unfair dismissal" },
     text: "مستحقات نهاية الخدمة والراتب",
   },
   {
     id: "check",
-    type: "guide",
+    topic: "other",
     href: "/guides/check",
     title: { ar: "الشيك الراجع", en: "Bounced check" },
     text: "شيك بدون رصيد ومهل التقديم",
