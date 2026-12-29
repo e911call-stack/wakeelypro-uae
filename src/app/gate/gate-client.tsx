@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, BadgeCheck, KeyRound, Loader2, Mail, Phone, Scale, ShieldCheck, User } from "lucide-react";
@@ -32,7 +33,6 @@ const CITY_LABELS: Record<string, { ar: string; en: string }> = {
 type Role = "CITIZEN" | "LAWYER";
 type Tab = "register" | "login";
 type Step = "form" | "otp";
-type SplashPhase = "show" | "fade" | "gone";
 
 const inputCls =
   "w-full rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
@@ -66,24 +66,6 @@ export function GateClient() {
       window.location.replace(landingTarget(callback, sessionUser.role));
     }
   }, [sessionUser, callback]);
-
-  // ── Splash: brand screen for ~2s, then fade out to the form ──────────
-  const [splash, setSplash] = useState<SplashPhase>("show");
-  const [progress, setProgress] = useState(false);
-  const [splashMs, setSplashMs] = useState(2000);
-  useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const hold = reduced ? 300 : 2000;
-    setSplashMs(hold);
-    const raf = requestAnimationFrame(() => setProgress(true));
-    const t1 = setTimeout(() => setSplash("fade"), hold);
-    const t2 = setTimeout(() => setSplash("gone"), hold + 500);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
 
   // ── Form state ─────────────────────────────────────────────────────────
   const [tab, setTab] = useState<Tab>("register");
@@ -251,14 +233,12 @@ export function GateClient() {
 
   return (
     <div className="relative grid min-h-[70vh] place-items-center overflow-hidden px-4 py-10">
-      {/* Splash / landing background */}
+      {/* Background */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-brand-700 via-brand-600 to-ink-900" aria-hidden="true" />
       <div className="pointer-events-none absolute inset-0 bg-white/10 backdrop-blur-[2px]" aria-hidden="true" />
 
-      {/* Access card (revealed after the splash) */}
-      <div
-        className={`relative z-10 w-full max-w-md transition-opacity duration-500 ${splash === "show" ? "invisible opacity-0" : "visible opacity-100"}`}
-      >
+      {/* Access card */}
+      <div className="relative z-10 w-full max-w-md">
         <div className="rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
           <div className="mb-1 flex items-center justify-center gap-2 text-center">
             <Scale className="h-6 w-6 text-brand-700" aria-hidden="true" />
@@ -268,9 +248,15 @@ export function GateClient() {
           </div>
           <p className="mb-5 text-center text-sm text-ink-600">
             {tr(
-              "الوصول للمحتوى للمستخدمين المسجّلين فقط. سجّل بحساب جديد أو دخّل بحسابك الحالي — سنرسل رمز تحقق لبريدك الإلكتروني.",
-              "Content is for registered users only. Create an account or log in — we'll email you a verification code.",
+              "أنشئ حساباً أو سجّل الدخول لاستخدام أدوات المنصة. سنرسل رمز تحقق إلى بريدك الإلكتروني.",
+              "Create an account or log in to use the platform's tools. We'll email you a verification code.",
             )}
+          </p>
+
+          <p className="-mt-2 mb-5 text-center text-sm">
+            <Link href="/library" className="inline-flex min-h-11 items-center font-bold text-brand-700 hover:underline">
+              {tr("اقرأ الأدلة القانونية بدون حساب", "Read the legal guides without an account")}
+            </Link>
           </p>
 
           {error && (
@@ -435,7 +421,7 @@ export function GateClient() {
                 </button>
                 <p className="flex items-center justify-center gap-1.5 text-center text-xs text-ink-500">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {tr("لن تتمكن من تصفح الموقع قبل التحقق من بريدك الإلكتروني.", "You can't browse the site until your email is verified.")}
+                  {tr("تحتاج إلى تأكيد بريدك الإلكتروني لاستخدام أدوات المنصة.", "Verify your email to use the platform's tools.")}
                 </p>
               </form>
             </>
@@ -484,28 +470,6 @@ export function GateClient() {
         </div>
       </div>
 
-      {/* Splash overlay — brand landing shown for ~2s, then fades out */}
-      {splash !== "gone" && (
-        <div
-          className={`fixed inset-0 z-50 grid place-items-center bg-gradient-to-b from-brand-700 via-brand-600 to-ink-900 text-white transition-opacity duration-500 ${splash === "fade" ? "pointer-events-none opacity-0" : "opacity-100"}`}
-          aria-hidden={splash === "fade"}
-        >
-          <div className="px-6 text-center">
-            <div className="mb-3 flex items-center justify-center gap-3 motion-safe:animate-pulse">
-              <Scale className="h-10 w-10" aria-hidden="true" />
-              <span className="text-4xl font-black tracking-tight sm:text-5xl">WakeelyPro</span>
-            </div>
-            <p className="text-lg font-bold">{tr("افهم حقوقك وتعامل مع القانون بثقة", "Understand your rights and deal with the law with confidence")}</p>
-            <p className="mt-1 text-sm text-white/80">{tr("منصة قانونية ذكية للمحامين والمواطنين في الإمارات", "A smart legal platform for lawyers and citizens in UAE")}</p>
-            <div className="mx-auto mt-8 h-1 w-56 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-label={tr("جارٍ التحميل", "Loading")}>
-              <div
-                className="h-full rounded-full bg-white"
-                style={{ width: progress ? "100%" : "0%", transition: `width ${splashMs}ms linear` }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

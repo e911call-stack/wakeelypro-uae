@@ -184,8 +184,8 @@ const G_rental_dispute: Guide = {
 const G_coownership: Guide = {
   slug: "co-ownership-common-parts-uae",
   title: {
-    ar: "الملكية المشتركة والأجزاء المشتركة في العمائر",
-    en: "Co-ownership & common parts of buildings in the UAE",
+    ar: "أملك عقاراً مع آخرين — ما حقوقي والتزاماتي؟",
+    en: "I share a property with others — what are my rights and duties?",
   },
   excerpt: {
     ar: "حصص الورثة على الشيوع، إدارة المصعد والمداخل والسطح، اشتراك الصيانة، وحدود بيع أو تأجير الحصة الشائعة وفق قانون المعاملات المدنية 25/2025.",
@@ -220,8 +220,8 @@ const G_coownership: Guide = {
 const G_usufruct: Guide = {
   slug: "usufruct-vs-ownership-uae",
   title: {
-    ar: "حق الانتفاع مقابل الملكية العقارية في الإمارات",
-    en: "Usufruct vs. ownership of real estate in the UAE",
+    ar: "لدي حق انتفاع بعقار — كيف يختلف عن الملكية؟",
+    en: "I have a right to use a property — how is that different from owning it?",
   },
   excerpt: {
     ar: "ما الفرق بين حق الانتفاع وملكية العقار؟ مدة الحق وانتهاؤه، معيار العناية المطلوب من المنتفع، مصير البناء الذي يقيمه، وحق المالك عند إساءة الاستعمال.",
@@ -250,8 +250,8 @@ const G_usufruct: Guide = {
 const G_property_defects: Guide = {
   slug: "property-defects-warranty-uae",
   title: {
-    ar: "عيوب العقار وضمان المطالبة في الإمارات",
-    en: "Real estate defects & warranty claims in the UAE",
+    ar: "ظهرت عيوب في عقاري — كيف أطالب بالضمان؟",
+    en: "My property has defects — how do I claim under the warranty?",
   },
   excerpt: {
     ar: "مهلة المطالبة بالعيب الخفي في العقار، أثر إخفاء البائع للعيب، وحقوق المشتري في ضوء قانون المعاملات المدنية 25/2025.",

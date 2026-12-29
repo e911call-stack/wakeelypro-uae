@@ -57,6 +57,7 @@ const GATE_PUBLIC_PAGE_PREFIXES = [
   "/maintenance",
   "/sign",
   "/questions",
+  "/legal", // terms, privacy and disclaimer must be readable before signing up
   "/library", // Legal Guides and their pages: free to read, like the Q&A
   "/guides",
   "/learn",
@@ -64,6 +65,7 @@ const GATE_PUBLIC_PAGE_PREFIXES = [
   "/sitemap.xml", // search engines must read the sitemap (exact match via ===)
 ];
 const GATE_PUBLIC_PAGE_EXACT = new Set([
+  "/", // home page: visitors see what the platform does before signing up
   "/llms.txt", // agentic discovery manifest
   "/llms-full.txt", // full public Q&A index for agents
 ]);

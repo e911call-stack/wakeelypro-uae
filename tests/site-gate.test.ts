@@ -43,13 +43,19 @@ async function req(url: string, cookieValue?: string) {
 }
 
 describe("site gate — pages", () => {
-  it("unauthenticated / redirects to /gate with callbackUrl=/", async () => {
+  it("unauthenticated visitors can read the home page", async () => {
     const { middleware } = await loadMiddleware();
     const res = await middleware(await req("https://wakeelypro.ae/"));
+    expect(res.status).toBe(200);
+  });
+
+  it("unauthenticated tool page redirects to /gate", async () => {
+    const { middleware } = await loadMiddleware();
+    const res = await middleware(await req("https://wakeelypro.ae/intake"));
     expect(res.status).toBe(307);
     const loc = res.headers.get("location") ?? "";
     expect(loc).toContain("/gate");
-    expect(loc).toContain("callbackUrl=%2F");
+    expect(loc).toContain("callbackUrl=%2Fintake");
   });
 
   it("unauthenticated deep page preserves the full path+query as callbackUrl", async () => {
@@ -62,7 +68,7 @@ describe("site gate — pages", () => {
   it("signed token WITHOUT isVerified claim is treated as unverified → /gate", async () => {
     const { middleware } = await loadMiddleware();
     const legacy = await token({ id: "u1", role: "CITIZEN" });
-    const res = await middleware(await req("https://wakeelypro.ae/", legacy));
+    const res = await middleware(await req("https://wakeelypro.ae/intake", legacy));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toContain("/gate");
   });

@@ -309,7 +309,7 @@ export const dictionaries = {
     },
     auth: {
       loginTitle: "تسجيل الدخول",
-      loginSubtitle: "أدخل بريدك الإلكتروني لاستلام رابط الدخول.",
+      loginSubtitle: "أدخل بريدك الإلكتروني لاستلام رمز الدخول.",
       emailLabel: "البريد الإلكتروني",
       emailPlaceholder: "you@example.com",
       sendOtp: "أرسل الرمز",
@@ -559,6 +559,7 @@ export const dictionaries = {
       disclaimer: "إخلاء المسؤولية",
       copyright: "© 2026 WakeelyPro. جميع الحقوق محفوظة.",
       madeIn: "صُنع في الإمارات",
+      automatedAnswers: "عن الإجابات الآلية:",
       disclaimerNotice: "هذه الإجابة مولّدة بالذكاء الاصطناعي لأغراض التوعية القانونية العامة، وليست استشارة قانونية ولا تُغني عن محامٍ مرخّص. قد تحتوي على أخطاء.",
       notLawFirm: "WakeelyPro ليست مكتب محاماة ولا تقدّم استشارات قانونية أو تمثيلاً قانونياً.",
       directoryDisclaimer: "الدليل مجاني للمحامين ويعرض المحامين دون ترتيب أو تقييم أو توصية. لا تُوصي المنصة بأي محامٍ ولا تتبنّاه، والاختيار والتواصل مسؤولية المستخدم.",
@@ -899,7 +900,7 @@ export const dictionaries = {
     },
     auth: {
       loginTitle: "Log in",
-      loginSubtitle: "Enter your email to receive a login link.",
+      loginSubtitle: "Enter your email to receive a login code.",
       emailLabel: "Email",
       emailPlaceholder: "you@example.com",
       sendOtp: "Send code",
@@ -1149,6 +1150,7 @@ export const dictionaries = {
       disclaimer: "Disclaimer",
       copyright: "© 2026 WakeelyPro. All rights reserved.",
       madeIn: "Made in UAE",
+      automatedAnswers: "About automated answers:",
       disclaimerNotice: "This answer is AI-generated for general legal education. It is not legal advice, is not reviewed by a lawyer, and may contain errors.",
       notLawFirm: "WakeelyPro is not a law firm and does not provide legal advice or legal representation.",
       directoryDisclaimer: "The directory is free for lawyers and lists them without ranking, rating or recommendation. WakeelyPro does not recommend or endorse any lawyer. You choose whom to contact.",
