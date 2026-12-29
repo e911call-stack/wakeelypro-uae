@@ -54,9 +54,9 @@ describe("site gate — pages", () => {
 
   it("unauthenticated deep page preserves the full path+query as callbackUrl", async () => {
     const { middleware } = await loadMiddleware();
-    const res = await middleware(await req("https://wakeelypro.ae/guides/rental?x=1"));
+    const res = await middleware(await req("https://wakeelypro.ae/contracts/rental?x=1"));
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toContain("callbackUrl=%2Fguides%2Frental%3Fx%3D1");
+    expect(res.headers.get("location")).toContain("callbackUrl=%2Fcontracts%2Frental%3Fx%3D1");
   });
 
   it("signed token WITHOUT isVerified claim is treated as unverified → /gate", async () => {

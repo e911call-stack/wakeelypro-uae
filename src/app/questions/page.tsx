@@ -5,9 +5,9 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { SITE_URL } from "@/lib/site-url";
 import { safeJsonForScript } from "@/lib/legal/qa";
+import { parseTopic, topicForArea } from "@/lib/topics";
 import {
   QuestionsExplorer,
-  type AreaOption,
   type QuestionListItem,
 } from "@/components/qa/questions-explorer";
 
@@ -80,16 +80,6 @@ async function loadData() {
         select: { id: true, slug: true, nameAr: true, nameEn: true },
       }),
     ]);
-    const grouped = await prisma.legalQuestion.groupBy({
-      by: ["practiceAreaId"],
-      where: {
-        visibility: "public_q",
-        moderationStatus: { in: ["ok", "pending_review"] },
-        practiceAreaId: { not: null },
-      },
-      _count: { _all: true },
-    });
-    const counts = new Map(grouped.map((g) => [g.practiceAreaId, g._count._all]));
     return {
       questions: rows.map(
         (r): QuestionListItem => ({
@@ -105,24 +95,26 @@ async function loadData() {
           createdAt: r.createdAt.toISOString(),
         }),
       ),
-      areas: areas.map((a): AreaOption => ({ ...a, count: counts.get(a.id) ?? 0 })),
+      areas,
     };
   } catch {
-    return { questions: [] as QuestionListItem[], areas: [] as AreaOption[] };
+    return { questions: [] as QuestionListItem[], areas: [] as { id: string; slug: string }[] };
   }
 }
 
 interface PageProps {
-  searchParams: Promise<{ practiceAreaId?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ topic?: string; practiceAreaId?: string; q?: string; page?: string }>;
 }
 
 export default async function QuestionsListPage({ searchParams }: PageProps) {
   const raw = await searchParams;
-  const practiceAreaId = raw.practiceAreaId ?? undefined;
   const q = raw.q?.trim() || undefined;
   const page = Math.max(1, Math.min(Number(raw.page ?? "1") || 1, 9999));
 
   const { questions, areas } = await loadData();
+  // Old ?practiceAreaId= links open the matching topic.
+  const oldArea = areas.find((a) => a.id === raw.practiceAreaId);
+  const topic = parseTopic(raw.topic) ?? (oldArea ? topicForArea(oldArea.slug) : null);
 
   const itemListJsonLd = {
     "@context": "https://schema.org",
@@ -185,9 +177,8 @@ export default async function QuestionsListPage({ searchParams }: PageProps) {
           initialQuestions={questions}
           initialTotal={questions.length}
           initialQ={q ?? ""}
-          initialAreaId={practiceAreaId ?? null}
+          initialTopic={topic}
           initialPage={page}
-          areas={areas}
         />
       </div>
     </div>

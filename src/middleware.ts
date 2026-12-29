@@ -57,6 +57,10 @@ const GATE_PUBLIC_PAGE_PREFIXES = [
   "/maintenance",
   "/sign",
   "/questions",
+  "/library", // Legal Guides and their pages: free to read, like the Q&A
+  "/guides",
+  "/learn",
+  "/easy-law",
   "/sitemap.xml", // search engines must read the sitemap (exact match via ===)
 ];
 const GATE_PUBLIC_PAGE_EXACT = new Set([

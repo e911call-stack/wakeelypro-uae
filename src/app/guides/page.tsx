@@ -1,11 +1,12 @@
-import { redirect } from "next/navigation";
-import { legacyListRedirect } from "@/lib/library";
+import { permanentRedirect } from "next/navigation";
+import { visualHref } from "@/lib/library";
 
-// The guides list moved to /library (guides tab). Guide pages keep their addresses.
-export default async function LegacyGuidesPage({
+// The three old lists are now one page. Shared ?infographic= links still work.
+export default async function LegacyListPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  redirect(legacyListRedirect("guides", await searchParams));
+  const value = (await searchParams).infographic;
+  permanentRedirect(visualHref(Array.isArray(value) ? value[0] : value) ?? "/library");
 }

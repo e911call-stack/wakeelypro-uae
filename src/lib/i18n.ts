@@ -17,9 +17,7 @@ export const dictionaries = {
       upload: "تحليل وثيقة",
       lawyers: "دليل المحامين",
       contracts: "مولّد العقود",
-      learn: "المكتبة القانونية",
-      easyLaw: "افهم القانون",
-      guides: "ماذا أفعل؟",
+      learn: "الأدلة القانونية",
       qa: "الأسئلة والأجوبة",
       findLawyer: "ابحث عن محامٍ",
       expats: "خدمات المغتربين",
@@ -40,7 +38,7 @@ export const dictionaries = {
       heroSubtitle:
         "اسأل سؤالك القانوني واحصل على إجابة مولّدة بالذكاء الاصطناعي لأغراض التوعية القانونية العامة، أو استكشف مكتبة قانونية مبنية على القانون الإماراتي ومصادره الرسمية — مجاناً في الأساسيات.",
       heroPaths: [
-        { title: "المكتبة القانونية", desc: "ابحث عن إجابات لأسئلتك القانونية.", href: "/library" },
+        { title: "الأدلة القانونية", desc: "ابحث عن إجابات لأسئلتك القانونية.", href: "/library" },
         { title: "حلّل حالتك", desc: "افهم وثيقتك أو مشكلتك القانونية.", href: "/intake" },
         { title: "دليل المحامين المرخصين", desc: "تصفّح الدليل واختر بنفسك.", href: "/lawyers" },
       ],
@@ -137,7 +135,7 @@ export const dictionaries = {
       featuresTitle: "خدماتنا الأساسية",
       featuresSubtitle: "مكتبة قانونية رقمية متكاملة.",
       features: [
-        { title: "المكتبة القانونية", desc: "مجموعة شاملة من القوانين والأنظمة.", href: "/library" },
+        { title: "الأدلة القانونية", desc: "مجموعة شاملة من القوانين والأنظمة.", href: "/library" },
         { title: "اسأل محاميك القانوني", desc: "احصل على إجابات قانونية مولّدة بالذكاء الاصطناعي لأغراض التوعية.", href: "/questions/ask" },
         { title: "دليل المرخصين", desc: "تصفّح قائمة المحامين المعتمدين.", href: "/lawyers" },
         { title: "تحليل الوثائق", desc: "أقرأ وفهم مستنداتك القانونية.", href: "/intake" },
@@ -568,7 +566,6 @@ export const dictionaries = {
       brandDesc2: "نربطك بمحامين مرخصين لحلول قانونية سريعة وميسّرة.",
       features: { protection: "حماية", expertise: "خبرة", speed: "سرعة" },
       services: "الخدمات القانونية",
-      userGuide: "دليل المستخدم",
       cancelSubscription: "إلغاء الاشتراك",
       aboutPlatform: "عن المنصة",
       legalHelp: "المساعدة القانونية",
@@ -610,9 +607,7 @@ export const dictionaries = {
       upload: "Analyze Document",
       lawyers: "Lawyer Directory",
       contracts: "Contract Generator",
-      learn: "Legal Library",
-      easyLaw: "Understand the Law",
-      guides: "Guides",
+      learn: "Legal Guides",
       qa: "Q&A",
       findLawyer: "Find a Lawyer",
       expats: "For Expats",
@@ -633,7 +628,7 @@ export const dictionaries = {
       heroSubtitle:
         "Ask your legal question and get an AI-generated answer for general legal education, or explore a library grounded in UAE law and its official sources — free for the basics.",
       heroPaths: [
-        { title: "Legal Library", desc: "Search for answers to your legal questions.", href: "/library" },
+        { title: "Legal Guides", desc: "Search for answers to your legal questions.", href: "/library" },
         { title: "Analyze my situation", desc: "Understand your document or legal issue.", href: "/intake" },
         { title: "Directory of licensed lawyers", desc: "Browse the directory and choose for yourself.", href: "/lawyers" },
       ],
@@ -730,7 +725,7 @@ export const dictionaries = {
       featuresTitle: "Our core services",
       featuresSubtitle: "A complete digital legal library.",
       features: [
-        { title: "Legal Library", desc: "A comprehensive collection of laws and regulations.", href: "/library" },
+        { title: "Legal Guides", desc: "A comprehensive collection of laws and regulations.", href: "/library" },
         { title: "Ask Your Legal Advisor", desc: "Get AI-generated legal answers for general legal education.", href: "/questions/ask" },
         { title: "Licensed Lawyers Directory", desc: "Browse the list of approved lawyers.", href: "/lawyers" },
         { title: "Document Analysis", desc: "Read and understand your legal documents.", href: "/intake" },
@@ -1161,7 +1156,6 @@ export const dictionaries = {
       brandDesc2: "Connecting you with licensed lawyers for fast, accessible legal solutions.",
       features: { protection: "Protection", expertise: "Expertise", speed: "Speed" },
       services: "Legal Services",
-      userGuide: "User Guide",
       cancelSubscription: "Cancel Subscription",
       aboutPlatform: "About the Platform",
       legalHelp: "Legal Help",

@@ -1,12 +1,16 @@
 import Link from "next/link";
 import type {Metadata} from "next";
-import {notFound} from "next/navigation";
+import {notFound, permanentRedirect} from "next/navigation";
 import {Card, CardBody} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {ArrowRight, Clock, CalendarDays, User2, Scale, ScrollText, HelpCircle, Share2, ShieldCheck} from "lucide-react";
-import {ARTICLES, getArticleBySlug, getCategoryByKey, getArticlesByCategory} from "@/lib/learn-data";
+import {ARTICLES, getArticleBySlug, getCategoryByKey} from "@/lib/learn-data";
 import {LearnContent} from "@/components/learn-content";
+import {GuideInfographic} from "@/components/guide-infographic";
+import {getInfographicBySlug} from "@/lib/infographics";
+import {findPage, mergedArticleHref} from "@/lib/library";
+import {topicByKey} from "@/lib/topics";
 
 export function generateStaticParams() {
   return ARTICLES.map((a) => ({ slug: a.slug }));
@@ -41,30 +45,22 @@ export default async function LearnArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const merged = mergedArticleHref(slug);
+  if (merged) permanentRedirect(merged);
   const article = getArticleBySlug(slug);
   if (!article) notFound();
+  const page = findPage("article", slug);
+  const topic = topicByKey(page?.topic ?? "other");
+  const visual = page?.visual ? getInfographicBySlug(page.visual) : undefined;
 
   const cat = getCategoryByKey(article.category);
-  const related = getArticlesByCategory(article.category)
-    .filter((a) => a.slug !== article.slug)
-    .slice(0, 3);
-
   return (
     <div className="container-page max-w-4xl py-10">
       <nav className="mb-4 flex flex-wrap items-center gap-2 text-xs text-ink-500">
-        <Link href="/library?tab=articles" className="hover:text-brand-700">مركز المعرفة</Link>
+        <Link href="/library" className="hover:text-brand-700">الأدلة القانونية</Link>
         <span>/</span>
-        {cat && (
-          <>
-            <Link
-              href={`/library?tab=articles&cat=${cat.key}`}
-              className="hover:text-brand-700"
-            >
-              {cat.ar}
-            </Link>
-            <span>/</span>
-          </>
-        )}
+        <Link href={`/library#${topic.key}`} className="hover:text-brand-700">{topic.ar}</Link>
+        <span>/</span>
         <span className="truncate text-ink-700">{article.title.ar}</span>
       </nav>
 
@@ -102,6 +98,16 @@ export default async function LearnArticlePage({
           </button>
         </div>
       </header>
+
+      {visual && (
+        <GuideInfographic
+          src={visual.image}
+          alt={visual.title.ar}
+          slug={visual.slug}
+          locale="ar"
+          pagePath={`/learn/${slug}`}
+        />
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
         <article>
@@ -195,18 +201,8 @@ export default async function LearnArticlePage({
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <Card>
             <CardBody>
-              <h3 className="text-sm font-extrabold text-ink-900">
-                {cat?.ar ?? "تصنيف"}
-              </h3>
-              {cat && (
-                <p className="mt-1 text-xs text-ink-500">{cat.description.ar}</p>
-              )}
-              <Link
-                href={`/library?tab=articles&cat=${article.category}`}
-                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800"
-              >
-                عرض كل مقالات {cat?.ar}
-                <ArrowRight className="h-3 w-3 rtl:rotate-180" />
+              <Link href={`/questions?topic=${topic.key}`} className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+                أسئلة وأجوبة حول {topic.ar}
               </Link>
             </CardBody>
           </Card>
@@ -240,39 +236,13 @@ export default async function LearnArticlePage({
         </aside>
       </div>
 
-      {related.length > 0 && (
-        <section className="mt-12">
-          <h2 className="text-2xl font-extrabold text-ink-900">مقالات ذات صلة</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {related.map((a) => (
-              <Link key={a.slug} href={`/learn/${a.slug}`} className="group">
-                <Card className="h-full transition-shadow group-hover:shadow-md">
-                  <CardBody>
-                    <h3 className="text-sm font-bold text-ink-900 group-hover:text-brand-700">
-                      {a.title.ar}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-ink-500">
-                      {a.excerpt.ar}
-                    </p>
-                    <div className="mt-3 flex items-center gap-1 text-[11px] text-ink-500">
-                      <Clock className="h-3 w-3" />
-                      {a.readTime} د قراءة
-                    </div>
-                  </CardBody>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
       <div className="mt-12 text-center">
         <Link
-          href="/library?tab=articles"
+          href="/library"
           className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-800"
         >
           <ArrowRight className="h-4 w-4 rtl:rotate-180" />
-          العودة إلى مركز المعرفة
+          العودة إلى الأدلة القانونية
         </Link>
       </div>
     </div>

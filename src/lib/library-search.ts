@@ -9,9 +9,11 @@
 // - Every query word must match (AND); titles rank above body text.
 // ---------------------------------------------------------------------------
 
+import type { TopicKey } from "@/lib/topics";
+
 export type SearchDoc = {
   id: string;
-  type: "article" | "guide" | "infographic";
+  topic: TopicKey;
   href: string;
   title: { ar: string; en: string };
   /** Excerpt, tags and key phrases. Plain text, any language. */

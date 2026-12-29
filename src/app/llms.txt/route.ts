@@ -18,7 +18,7 @@ Canonical site: ${SITE_URL}
 - [Legal Q&A directory](${SITE_URL}/questions): browsable, sorted public Q&A with category filters.
 - [Ask a question](${SITE_URL}/questions/ask): user-submitted question flow (not a data source for citation).
 - [Find a lawyer](${SITE_URL}/find-lawyer): public directory of independent licensed UAE lawyers.
-- [Legal library](${SITE_URL}/library): UAE legal guides and resources.
+- [Legal guides](${SITE_URL}/library): UAE legal guides by topic.
 - [Services](${SITE_URL}/services): platform services overview.
 - [Sitemap](${SITE_URL}/sitemap.xml): all indexable public URLs, including 100+ Q&A pages.
 

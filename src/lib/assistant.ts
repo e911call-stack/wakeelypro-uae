@@ -110,7 +110,7 @@ const INTENT_KEYWORDS: Array<{ id: AssistantIntentId; keywords: string[] }> = [
 /* ------------------------------------------------------------------ */
 
 const A = {
-  learn: { label: { ar: "المكتبة القانونية", en: "Legal Library" }, href: "/library" },
+  learn: { label: { ar: "الأدلة القانونية", en: "Legal Guides" }, href: "/library" },
   intake: { label: { ar: "تحليل وثيقة", en: "Analyze a document" }, href: "/intake" },
   lawyers: { label: { ar: "دليل المحامين", en: "Lawyer directory" }, href: "/lawyers" },
   findLawyer: { label: { ar: "اعثر على محامٍ", en: "Find a lawyer" }, href: "/find-lawyer" },

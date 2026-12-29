@@ -51,11 +51,14 @@ type Props = {
   alt: string;
   slug: string;
   locale: "ar" | "en";
+  /** Page to share. Defaults to the guide page. */
+  pagePath?: string;
 };
 
 type ShareStatus = "idle" | "sharing" | "downloaded";
 
-export function GuideInfographic({ src, alt, slug, locale }: Props) {
+export function GuideInfographic({ src, alt, slug, locale, pagePath = `/guides/${slug}` }: Props) {
+  const extension = src.split(".").pop() ?? "webp";
   const t = L[locale];
   const [isOpen, setIsOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -93,14 +96,14 @@ export function GuideInfographic({ src, alt, slug, locale }: Props) {
 
   const pageUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/guides/${slug}`
-      : `/guides/${slug}`;
+      ? `${window.location.origin}${pagePath}`
+      : pagePath;
 
   const handleShare = async () => {
     setShareStatus("sharing");
     const result = await shareInfographicImage({
       imageUrl: src,
-      fileName: `${slug}.webp`,
+      fileName: `${slug}.${extension}`,
       title: alt,
       text: alt,
       linkUrl: pageUrl,
@@ -154,29 +157,27 @@ export function GuideInfographic({ src, alt, slug, locale }: Props) {
           >
             {/* Desktop: cropped preview window */}
             <div className="mx-auto hidden max-w-md overflow-hidden sm:block">
-              <div className="relative aspect-[9/14] w-full">
+              <div className="relative aspect-[9/16] w-full">
                 <Image
                   src={src}
                   alt={alt}
                   fill
                   sizes="448px"
-                  className="object-cover"
+                  className="object-contain"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white to-transparent" />
               </div>
             </div>
 
             {/* Mobile: taller preview, full bleed */}
             <div className="block overflow-hidden sm:hidden">
-              <div className="relative w-full" style={{ aspectRatio: "9/12" }}>
+              <div className="relative w-full" style={{ aspectRatio: "9/16" }}>
                 <Image
                   src={src}
                   alt={alt}
                   fill
                   sizes="100vw"
-                  className="object-cover"
+                  className="object-contain"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white to-transparent" />
               </div>
             </div>
 
@@ -288,7 +289,7 @@ export function GuideInfographic({ src, alt, slug, locale }: Props) {
               {/* Download */}
               <a
                 href={src}
-                download={`${slug}.webp`}
+                download={`${slug}.${extension}`}
                 className="grid h-8 w-8 place-items-center rounded-lg text-white/80 transition hover:bg-white/10"
                 title={t.downloaded}
               >
